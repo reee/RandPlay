@@ -1,0 +1,40 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RandPlay.App.App"
+             RequestedThemeVariant="Default">
+  <!-- "Default" 跟随系统的浅色 / 深色（功能规格 UI-7）。 -->
+  <Application.Styles>
+    <Fluent2Theme />
+
+    <!-- 提示的级别用颜色区分（功能规格 UI-1）。视图按数据给文本加上级别对应的样式类。 -->
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+    </Style>
+    <!-- 次要信息：表头、进度文字等。 -->
+    <Style Selector="TextBlock.secondary">
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- 已不存在的最近文件：置灰，但保留在列表里（功能规格 FR-5.6）。 -->
+    <Style Selector="Grid.missing TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+    </Style>
+  </Application.Styles>
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- 系统警告色在浅色背景上对比度不足，浅色主题下改用同色系的加深变体（功能规格 UI-1）。 -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="WarningTextBrush" Color="#8C5A00" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="WarningTextBrush" Color="#FCE100" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <SolidColorBrush x:Key="ErrorTextBrush" Color="{DynamicResource SystemFillColorCritical}" />
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

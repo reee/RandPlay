@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>RandPlay.App</RootNamespace>
+    <AssemblyName>RandPlay</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/RandPlay.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+    <!-- 文案表：RandPlay.Locale.<语言代码>.json。新增语言 = 新增一份文件 + 在 LanguageIds 登记（功能规格 FR-7.7）。 -->
+    <EmbeddedResource Include="Locales\*.json" LogicalName="RandPlay.Locale.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RandPlay.Core\RandPlay.Core.csproj" />
+    <ProjectReference Include="..\RandPlay.Platform\RandPlay.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 测试需要直接读取文案表与文案键常量。 -->
+    <InternalsVisibleTo Include="RandPlay.App.Tests" />
+  </ItemGroup>
+</Project>

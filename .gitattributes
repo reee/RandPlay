@@ -1,0 +1,16 @@
+# 新工程统一使用 LF，与平台无关。未列出的文件保持各自原有的行尾。
+*.cs            text eol=lf
+*.csproj        text eol=lf
+*.props         text eol=lf
+*.targets       text eol=lf
+*.axaml         text eol=lf
+*.json          text eol=lf
+*.manifest      text eol=lf
+*.editorconfig  text eol=lf
+*.yml           text eol=lf
+*.sh            text eol=lf
+*.desktop       text eol=lf
+PKGBUILD        text eol=lf
+*.sln           text eol=lf
+*.ico           binary
+*.png           binary

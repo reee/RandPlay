@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RandPlay.App\RandPlay.App.csproj" />
+  </ItemGroup>
+
+  <!-- 两个测试工程共用的辅助代码，以链接方式编入（放在 Shared 里，不属于任何一个工程）。 -->
+  <ItemGroup>
+    <Compile Include="..\Shared\TestDirectory.cs" Link="Shared\TestDirectory.cs" />
+    <Compile Include="..\Shared\OnDispose.cs" Link="Shared\OnDispose.cs" />
+    <Compile Include="..\Shared\DirectoryPermissions.cs" Link="Shared\DirectoryPermissions.cs" />
+  </ItemGroup>
+</Project>

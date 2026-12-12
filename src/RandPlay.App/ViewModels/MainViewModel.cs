@@ -1,0 +1,528 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using RandPlay.App.Localization;
+using RandPlay.App.Services;
+using RandPlay.App.Startup;
+using RandPlay.Core;
+using RandPlay.Core.Indexing;
+using RandPlay.Core.Scanning;
+using RandPlay.Core.Settings;
+using RandPlay.Platform.Launching;
+
+namespace RandPlay.App.ViewModels;
+
+/// <summary>提示的级别，决定它在界面上的颜色（功能规格 UI-1）。</summary>
+public enum MessageSeverity
+{
+    Info = 0,
+    Warning = 1,
+    Error = 2,
+}
+
+/// <summary>
+/// 主窗口的状态与命令。视图只绑定这里；文件系统与操作系统的访问都在核心层和平台层（功能规格 NFR-5）。
+/// 只应在界面线程上使用。
+/// </summary>
+public partial class MainViewModel : ObservableObject, IDisposable
+{
+    // 进度轮询间隔：每秒 8 次，不超过规格 FR-3.4 规定的刷新频率。
+    private static readonly TimeSpan ProgressPollInterval = TimeSpan.FromMilliseconds(125);
+
+    private readonly AppServices _services;
+    private readonly IDialogs _dialogs;
+    private readonly LocalizationService _localization;
+    private readonly ObservableCollection<RecentFileItem> _recentItems = [];
+    private readonly ReadOnlyObservableCollection<RecentFileItem> _recentView;
+
+    // 状态栏上的一条提示。保留键与参数，语言切换时才能重新生成文案（FR-7.4）。
+    private IReadOnlyList<StatusPart> _statusParts = [];
+
+    private IndexState _indexState;
+    private bool _indexLoaded;
+
+    /// <summary>当前文件夹，只读显示（文件夹在设置对话框中修改）。</summary>
+    [ObservableProperty]
+    private string _folderPath = string.Empty;
+
+    [ObservableProperty]
+    private string _statusMessage = string.Empty;
+
+    [ObservableProperty]
+    private MessageSeverity _statusSeverity;
+
+    [ObservableProperty]
+    private string _indexStatusText = string.Empty;
+
+    [ObservableProperty]
+    private MessageSeverity _indexStatusSeverity;
+
+    [ObservableProperty]
+    private bool _isBuilding;
+
+    [ObservableProperty]
+    private int _filesFound;
+
+    [ObservableProperty]
+    private string _buildingText = string.Empty;
+
+    [ObservableProperty]
+    private RecentFileItem? _selectedRecentFile;
+
+    /// <summary>用户点了"建立索引"却还没有设置文件夹：视图据此打开设置对话框（FR-3.1）。</summary>
+    public event EventHandler? SettingsRequested;
+
+    public MainViewModel(AppServices services, IDialogs dialogs)
+    {
+        _services = services;
+        _dialogs = dialogs;
+        _localization = services.Localization;
+
+        // 一律通过生成的属性赋值，不直接写后备字段（MVVMTK0034）。
+        FolderPath = services.Settings.Current.Directory;
+        _recentView = new ReadOnlyObservableCollection<RecentFileItem>(_recentItems);
+
+        _services.Settings.Changed += OnSettingsChanged;
+        _localization.LanguageChanged += OnLanguageChanged;
+        RefreshIndexStatusText();
+    }
+
+    /// <summary>设置对话框确定后文件夹可能变了：更新显示并重新判定索引状态（FR-1.4、FR-2.6）。</summary>
+    private void OnSettingsChanged(object? sender, AppSettings settings)
+    {
+        FolderPath = settings.Directory;
+        RefreshIndexState();
+    }
+
+    public bool HasFolder => FolderPath.Length > 0;
+
+    partial void OnFolderPathChanged(string value)
+        => OnPropertyChanged(nameof(HasFolder));
+
+    /// <summary>建立索引期间不能修改设置（FR-3.2）："设置"菜单项据此禁用。</summary>
+    public bool CanEditSettings => !IsBuilding;
+
+    /// <summary>最近打开的文件，最新在前。</summary>
+    public IReadOnlyList<RecentFileItem> RecentFiles => _recentView;
+
+    public bool HasRecentFiles => _recentItems.Count > 0;
+
+    /// <summary>"关于"对话框要标明是否便携模式（FR-11.2）。</summary>
+    public bool IsPortable => _services.Paths.IsPortable;
+
+    /// <summary>
+    /// 启动序列的第 6 步：把索引载入内存并判定状态（功能规格 §8.2、FR-4.8）。
+    /// 读取在后台线程进行；完成之前不能打开随机文件。
+    /// </summary>
+    public async Task InitializeAsync()
+    {
+        await Task.Run(_services.Index.Load);
+        _indexLoaded = true;
+        RefreshIndexState();
+    }
+
+    /// <summary>重新检查最近文件是否仍然存在。窗口被激活时调用，失效的条目会及时置灰（FR-5.6）。</summary>
+    public void RefreshRecentFiles()
+    {
+        _services.RecentFiles.RefreshExistence();
+        RebuildRecentItems();
+    }
+
+    public void Dispose()
+    {
+        _services.Settings.Changed -= OnSettingsChanged;
+        _localization.LanguageChanged -= OnLanguageChanged;
+    }
+
+    // 建立索引与打开随机文件共用的检查
+
+    /// <summary>
+    /// 建立索引与打开随机文件的前三条前置检查（FR-3.1、FR-4.2），顺序固定，命中即提示并返回 <c>false</c>：
+    /// 没有设置文件夹、文件夹不存在、有效扩展名集合为空。
+    /// </summary>
+    /// <param name="openSettings">没有文件夹时是否接着打开设置对话框。只有"建立索引"这么做（FR-3.1）。</param>
+    private async Task<bool> CheckRequestAsync(bool openSettings)
+    {
+        string folder = _services.Settings.Current.Directory;
+        if (folder.Length == 0)
+        {
+            await ShowErrorAsync(LocKeys.ErrorNoFolder);
+            if (openSettings)
+            {
+                SettingsRequested?.Invoke(this, EventArgs.Empty);
+            }
+
+            return false;
+        }
+
+        if (FolderInputValidator.Validate(folder).Error == FolderInputError.Missing)
+        {
+            await ShowErrorAsync(LocKeys.ErrorFolderMissing, folder);
+            return false;
+        }
+
+        if (GetCurrentExtensions().Count == 0)
+        {
+            await ShowErrorAsync(LocKeys.ErrorNoExtensions);
+            return false;
+        }
+
+        return true;
+    }
+
+    // 建立索引
+
+    /// <summary>建立索引（功能规格 §5.3）。建立期间由 <c>BuildIndexCancelCommand</c> 取消。</summary>
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task BuildIndexAsync(CancellationToken cancellationToken)
+    {
+        // 索引文件可能被外部改动过，动手之前先重新判定一次状态。
+        RefreshIndexState();
+
+        if (!await CheckRequestAsync(openSettings: true))
+        {
+            return;
+        }
+
+        string folder = _services.Settings.Current.Directory;
+        IReadOnlyList<string> extensions = GetCurrentExtensions();
+
+        // 已有仍有效的索引时才需要确认是否覆盖（FR-3.1）。
+        if (_indexState == IndexState.Ready && _services.Index.Current is { } readyIndex)
+        {
+            bool rebuild = await _dialogs.ConfirmAsync(
+                _localization[LocKeys.IndexConfirmRebuildTitle],
+                _localization.Format(LocKeys.IndexConfirmRebuildMessage, FormatCount(readyIndex.Files.Count)));
+            if (!rebuild)
+            {
+                return;
+            }
+        }
+
+        await BuildAsync(folder, extensions, cancellationToken);
+    }
+
+    private async Task BuildAsync(string folder, IReadOnlyList<string> extensions, CancellationToken cancellationToken)
+    {
+        IsBuilding = true;
+        try
+        {
+            var progress = new ScanProgress();
+            var request = new ScanRequest(folder, extensions);
+            Task<ScanResult> scan = Task.Run(() => FileScanner.Scan(request, progress, cancellationToken), cancellationToken);
+
+            // 轮询进度，而不是让扫描线程回调：刷新频率由这里控制，与扫描速度无关（FR-3.4）。
+            while (!scan.IsCompleted)
+            {
+                FilesFound = progress.FilesFound;
+                BuildingText = _localization.Format(LocKeys.IndexBuilding, FormatCount(FilesFound));
+                await Task.WhenAny(scan, Task.Delay(ProgressPollInterval, CancellationToken.None));
+            }
+
+            ScanResult result = await scan;
+
+            // 取消：丢弃扫描结果，不写入索引，原有索引保持不变（FR-3.5）。
+            if (cancellationToken.IsCancellationRequested)
+            {
+                OnBuildCancelled();
+                return;
+            }
+
+            if (!await TrySaveIndexAsync(FileIndex.Create(folder, extensions, result.Files)))
+            {
+                return;
+            }
+
+            // FR-3.8：写入后立即重新判定状态。
+            RefreshIndexState();
+            ReportBuildFinished(result);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            OnBuildCancelled();
+        }
+        catch (Exception exception)
+        {
+            await ReportBuildFailureAsync(exception.Message);
+        }
+        finally
+        {
+            IsBuilding = false;
+        }
+    }
+
+    private async Task<bool> TrySaveIndexAsync(FileIndex index)
+    {
+        try
+        {
+            await Task.Run(() => _services.Index.Save(index));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // FR-3.7：失败原因取 Error.IndexWriteFailed 的内容；原子写入保证原有索引文件没有变。
+            await ReportBuildFailureAsync(_localization.Format(LocKeys.ErrorIndexWriteFailed, exception.Message));
+            return false;
+        }
+    }
+
+    private void OnBuildCancelled()
+    {
+        // 取消后界面恢复到取消前的索引状态。
+        RefreshIndexState();
+        SetStatus(MessageSeverity.Info, LocKeys.IndexCancelled);
+    }
+
+    private async Task ReportBuildFailureAsync(string reason)
+    {
+        SetStatus(MessageSeverity.Error, LocKeys.IndexBuildFailed, reason);
+        await _dialogs.ShowErrorAsync(_localization.Format(LocKeys.IndexBuildFailed, reason));
+    }
+
+    // FR-3.6：找到 0 个文件、或有目录被跳过时，把对应的提示追加在同一条状态栏消息后面。
+    private void ReportBuildFinished(ScanResult result)
+    {
+        List<StatusPart> parts = [StatusPart.Info(LocKeys.IndexDone, FormatCount(result.Files.Count))];
+        if (result.Files.Count == 0)
+        {
+            parts.Add(StatusPart.Warning(LocKeys.IndexEmptyResult));
+        }
+
+        if (result.SkippedDirectories > 0)
+        {
+            parts.Add(StatusPart.Warning(LocKeys.IndexSkipped, FormatCount(result.SkippedDirectories)));
+        }
+
+        SetStatus(parts);
+    }
+
+    // 打开随机文件
+
+    private bool CanOpenRandom()
+        => _indexLoaded && !IsBuilding;
+
+    /// <summary>打开一个随机文件（功能规格 §5.4）。</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenRandom))]
+    private async Task OpenRandomAsync()
+    {
+        RefreshIndexState();
+
+        if (!await CheckRequestAsync(openSettings: false))
+        {
+            return;
+        }
+
+        // FR-4.2 第 4–7 条：只有"就绪"且非空的索引才能用于抽取，命中即停。
+        // 状态为"就绪"时索引必然在内存里；万一不在，按已损坏处理。
+        FileIndex? index = _services.Index.Current;
+        string? error = _indexState switch
+        {
+            IndexState.Stale => LocKeys.ErrorIndexStale,
+            IndexState.None => LocKeys.ErrorNoIndex,
+            IndexState.Corrupt => LocKeys.ErrorIndexCorrupt,
+            _ when index is null => LocKeys.ErrorIndexCorrupt,
+            _ when index is { Files.Count: 0 } => LocKeys.ErrorIndexEmpty,
+            _ => null,
+        };
+        if (error is not null)
+        {
+            await ShowErrorAsync(error);
+            return;
+        }
+
+        string? path = await Task.Run(_services.Index.PickExistingFile);
+        if (path is null)
+        {
+            await ShowErrorAsync(LocKeys.ErrorFilesMissing);
+            return;
+        }
+
+        await OpenFileAsync(path);
+    }
+
+    // 最近文件
+
+    private bool CanOpenRecentFile(RecentFileItem? item)
+        => item is not null && !IsBuilding;
+
+    /// <summary>打开最近文件里的一项（FR-5.5）。文件已不存在的条目会以 Error.FileMissing 拒绝（FR-5.6）。</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenRecentFile))]
+    private async Task OpenRecentFileAsync(RecentFileItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await OpenFileAsync(item.FullPath);
+    }
+
+    private bool CanRemoveRecentFile(RecentFileItem? item)
+        => item is not null;
+
+    /// <summary>把一项移出列表，不删除文件（FR-5.5）。</summary>
+    [RelayCommand(CanExecute = nameof(CanRemoveRecentFile))]
+    private void RemoveRecentFile(RecentFileItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        _services.RecentFiles.Remove(item.FullPath);
+        RebuildRecentItems();
+    }
+
+    partial void OnIsBuildingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanEditSettings));
+        OpenRandomCommand.NotifyCanExecuteChanged();
+        OpenRecentFileCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>用默认程序打开一个文件；成功后记入最近文件（功能规格 FR-4.5、FR-5.1）。</summary>
+    private async Task OpenFileAsync(string path)
+    {
+        LaunchResult result;
+        try
+        {
+            result = await Task.Run(() => _services.Launcher.OpenFile(path));
+        }
+        catch (Exception exception)
+        {
+            await ShowErrorAsync(LocKeys.ErrorLaunchFailed, exception.Message);
+            return;
+        }
+
+        if (result.Success)
+        {
+            _services.RecentFiles.Add(path);
+            RebuildRecentItems();
+            SetStatus(MessageSeverity.Info, LocKeys.StatusOpened, path);
+        }
+        else if (result.Failure != LaunchFailure.Cancelled)
+        {
+            // FR-4.5：失败的文件不加入最近文件。没有关联程序时给出更具体的原因。
+            await ShowErrorAsync(GetLaunchErrorKey(result), GetLaunchErrorArguments(result, path));
+        }
+    }
+
+    private static string GetLaunchErrorKey(LaunchResult result) => result.Failure switch
+    {
+        LaunchFailure.TargetMissing => LocKeys.ErrorFileMissing,
+        LaunchFailure.NoAssociation => LocKeys.ErrorNoAssociation,
+        _ => LocKeys.ErrorLaunchFailed,
+    };
+
+    private static object?[] GetLaunchErrorArguments(LaunchResult result, string path)
+        => result.Failure switch
+        {
+            LaunchFailure.NoAssociation => new object?[] { Path.GetExtension(path).TrimStart('.') },
+            LaunchFailure.TargetMissing => Array.Empty<object?>(),
+            _ => new object?[] { result.Error ?? path },
+        };
+
+    private void RebuildRecentItems()
+    {
+        // 重建列表会清掉选中项，所以先记下选的是哪一条，重建后再选回去。
+        string? selectedPath = SelectedRecentFile?.FullPath;
+
+        _recentItems.Clear();
+        foreach (RecentFile file in _services.RecentFiles.Items)
+        {
+            _recentItems.Add(new RecentFileItem(file.Path, file.IsMissing));
+        }
+
+        SelectedRecentFile = _recentItems.FirstOrDefault(
+            item => string.Equals(item.FullPath, selectedPath, StringComparison.Ordinal));
+        OnPropertyChanged(nameof(HasRecentFiles));
+    }
+
+    // 索引状态与状态栏
+
+    private IReadOnlyList<string> GetCurrentExtensions()
+        => ExtensionSet.Resolve(_services.Settings.Current.FileTypeId, _services.Settings.Current.CustomExtensions);
+
+    /// <summary>按当前设置重新判定索引状态。设置变化、建立结束、打开随机文件之前都要调用。</summary>
+    private void RefreshIndexState()
+    {
+        _indexState = _services.Index.GetState(_services.Settings.Current.Directory, GetCurrentExtensions());
+        RefreshIndexStatusText();
+        OpenRandomCommand.NotifyCanExecuteChanged();
+    }
+
+    private void RefreshIndexStatusText()
+    {
+        FileIndex? index = _services.Index.Current;
+        if (_indexState == IndexState.Ready && index is not null)
+        {
+            IndexStatusSeverity = MessageSeverity.Info;
+            // FR-7.5：数字与日期按界面语言对应的文化显示。
+            IndexStatusText = _localization.Format(
+                LocKeys.IndexReady,
+                FormatCount(index.Files.Count),
+                index.BuiltAtUtc.ToLocalTime().ToString("g", _localization.Culture));
+            return;
+        }
+
+        // 过期与已损坏用警告色；其余（没有索引）用默认色。
+        IndexStatusSeverity = _indexState is IndexState.Stale or IndexState.Corrupt
+            ? MessageSeverity.Warning
+            : MessageSeverity.Info;
+        IndexStatusText = _indexState switch
+        {
+            IndexState.Stale => _localization[LocKeys.IndexStale],
+            IndexState.Corrupt => _localization[LocKeys.IndexCorrupt],
+            _ => _localization[LocKeys.IndexNone],
+        };
+    }
+
+    /// <summary>弹错误对话框，同时把这条提示留在状态栏（功能规格 FR-4.6）。</summary>
+    private async Task ShowErrorAsync(string key, params object?[] arguments)
+    {
+        SetStatus(MessageSeverity.Error, key, arguments);
+        await _dialogs.ShowErrorAsync(_localization.Format(key, arguments));
+    }
+
+    private void SetStatus(MessageSeverity severity, string key, params object?[] arguments)
+        => SetStatus([StatusPart.Create(severity, key, arguments)]);
+
+    private void SetStatus(IReadOnlyList<StatusPart> parts)
+    {
+        _statusParts = parts;
+
+        // 一条提示由几段组成时，整条按其中最严重的级别显示。
+        StatusSeverity = parts.Select(part => part.Severity).DefaultIfEmpty(MessageSeverity.Info).Max();
+        StatusMessage = FormatStatus(parts);
+    }
+
+    private string FormatStatus(IReadOnlyList<StatusPart> parts)
+        => string.Join(" ", parts.Select(part => _localization.Format(part.Key, part.Arguments)));
+
+    private string FormatCount(int count)
+        => count.ToString("N0", _localization.Culture);
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        // 文案是在代码里拼出来的，界面语言一变要跟着重新生成（FR-7.4）。
+        StatusMessage = FormatStatus(_statusParts);
+        RefreshIndexStatusText();
+        if (IsBuilding)
+        {
+            BuildingText = _localization.Format(LocKeys.IndexBuilding, FormatCount(FilesFound));
+        }
+    }
+
+    /// <summary>状态栏提示里的一段：一条文案及其参数。</summary>
+    private readonly record struct StatusPart(MessageSeverity Severity, string Key, object?[] Arguments)
+    {
+        public static StatusPart Create(MessageSeverity severity, string key, params object?[] arguments)
+            => new(severity, key, arguments);
+
+        public static StatusPart Info(string key, params object?[] arguments)
+            => new(MessageSeverity.Info, key, arguments);
+
+        public static StatusPart Warning(string key, params object?[] arguments)
+            => new(MessageSeverity.Warning, key, arguments);
+    }
+}

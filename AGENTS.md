@@ -2,6 +2,45 @@
 
 Guidance for coding agents working on RandPlay.
 
+## ⚠ Rewrite in progress (branch `rewrite/v2`) — read this first
+
+RandPlay is being rewritten from scratch (clean-room) as a cross-platform app: **C# / .NET 10 + Avalonia 12**, targeting Windows and Arch Linux (niri, Wayland). Until `legacy/` is deleted, the rules in this section **override everything below it**. The material below the next divider describes the frozen Win32 v1 and is kept only as a reference for the spec and verification phases.
+
+### Clean-room rule
+
+- The old implementation lives in `legacy/` and is **frozen**. Do not modify it and do not build inside it.
+- **While implementing (`src/`, `tests/`, `packaging/`): do NOT read anything under `legacy/`.** The only input is `docs/spec/functional-spec.md`.
+- If the spec is ambiguous or incomplete, **fix the spec first, then write code** — do not go looking for answers in the old code.
+- `legacy/` may be read only when maintaining the documents in `docs/spec/` or when executing `docs/spec/parity-checklist.md`. Building a reference binary for that checklist is fine, as long as the build directory is outside `legacy/`.
+- Approved reuse from the old tree: `LICENSE` and the application icon (`legacy/resources/icons/RandPlay.ico`, copied to `src/RandPlay.App/Assets/`). Everything else is written from the spec.
+
+### Documents
+
+| Path | Purpose |
+|---|---|
+| `docs/spec/functional-spec.md` | v2 functional spec — the single source of truth, including the full zh-CN / en string table |
+| `docs/spec/parity-checklist.md` | Verification checklist for the parity phase |
+| `docs/spec/legacy-behavior.md`, `docs/spec/legacy-defects.md` | Extracted v1 behavior and how v2 handles each defect |
+| `docs/adr/` | Architecture decision records |
+
+### Build and test (v2)
+
+```
+dotnet build RandPlay.sln -c Release
+dotnet test RandPlay.sln
+dotnet run --project src/RandPlay.App
+```
+
+`global.json` only opts `dotnet test` into the runner that xUnit v3 requires on the .NET 10 SDK; it has no `sdk` section and pins nothing — do not remove it. The build must stay free of compiler and analyzer warnings (`TreatWarningsAsErrors`); `RandPlay.App.Tests` also checks the sources themselves (every locale key referenced from code or XAML exists, and the locale files match the spec's string table word for word), so those tests need the repository checkout.
+
+The window backend is selected automatically by Avalonia on every platform; there is no backend switch (see `docs/adr/0005-unified-ui-backend.md`).
+
+After code changes, do not attempt to compile or run tests yourself — ask the user to run the build (unchanged policy).
+
+---
+
+# Frozen reference: Win32 v1 (lives in `legacy/`)
+
 ## Project Overview
 
 RandPlay is a Windows desktop application (C++17 / Win32 API) that randomly opens files from a user-selected directory using the system's default application. It indexes files matching video, image, or custom extensions and exposes a simple GUI: build index, open a random file, view recent files.

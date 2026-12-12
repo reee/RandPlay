@@ -68,12 +68,28 @@ settings.dat
 # Executables
 *.exe
 *.out
-*.app
 
 # Windows-specific files
 Thumbs.db
 ehthumbs.db
 Desktop.ini
 *.manifest
+# ...except the application manifest embedded in the .NET executable
+!app.manifest
 *.res
 $RECYCLE.BIN/
+
+# .NET build output and tooling
+TestResults/
+*.nupkg
+*.binlog
+*.swp
+.idea/
+*.log
+
+# Agent scratch space
+.zcode/
+
+# Publish and packaging output
+/dist/
+/artifacts/

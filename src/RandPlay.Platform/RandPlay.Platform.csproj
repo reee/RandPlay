@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 平台集成层：随操作系统而异的能力，以接口对外。不引用界面库。 -->
+  <PropertyGroup>
+    <RootNamespace>RandPlay.Platform</RootNamespace>
+    <AssemblyName>RandPlay.Platform</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RandPlay.Core\RandPlay.Core.csproj" />
+  </ItemGroup>
+</Project>
