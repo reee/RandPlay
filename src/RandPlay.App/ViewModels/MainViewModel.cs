@@ -103,7 +103,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnFolderPathChanged(string value)
         => OnPropertyChanged(nameof(HasFolder));
 
-    /// <summary>建立索引期间不能修改设置（FR-3.2）："设置"菜单项据此禁用。</summary>
+    /// <summary>建立索引期间不能修改设置（FR-3.2）：设置入口（齿轮按钮）据此禁用。</summary>
     public bool CanEditSettings => !IsBuilding;
 
     /// <summary>
@@ -122,9 +122,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<RecentFileItem> RecentFiles => _recentView;
 
     public bool HasRecentFiles => _recentItems.Count > 0;
-
-    /// <summary>"关于"对话框要标明是否便携模式（FR-11.2）。</summary>
-    public bool IsPortable => _services.Paths.IsPortable;
 
     /// <summary>
     /// 启动序列的第 6 步：把索引载入内存并判定状态（功能规格 §8.2、FR-4.8）。
@@ -457,9 +454,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (result.Success)
         {
+            // 打开过的文件由最近列表体现；状态栏保留应用 / 索引状态，不在这里重复（功能规格 §7.1）。
             _services.RecentFiles.Add(path);
             RebuildRecentItems();
-            SetStatus(MessageSeverity.Info, LocKeys.StatusOpened, path);
         }
         else if (result.Failure != LaunchFailure.Cancelled)
         {

@@ -8,7 +8,6 @@ using Avalonia.VisualTree;
 using RandPlay.App.Services;
 using RandPlay.App.Startup;
 using RandPlay.App.ViewModels;
-using RandPlay.Core;
 
 namespace RandPlay.App.Views;
 
@@ -47,7 +46,7 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    // 菜单（功能规格 §7.2）
+    // 设置（功能规格 §7.2）：按钮行最左侧的齿轮是唯一入口。
 
     private async void OnOpenSettingsClick(object? sender, RoutedEventArgs e)
         => await OpenSettingsAsync();
@@ -61,19 +60,6 @@ public partial class MainWindow : Window
         var settings = new SettingsWindow(_services.Settings, _services.Localization);
         await settings.ShowDialog(this);
     }
-
-    private void OnOpenAboutClick(object? sender, RoutedEventArgs e)
-    {
-        Window about = AboutDialog.Create(
-            this,
-            _services.Localization,
-            AppInfo.Version,
-            ViewModel.IsPortable);
-        _ = about.ShowDialog(this);
-    }
-
-    private void OnExitClick(object? sender, RoutedEventArgs e)
-        => Close();
 
     // 最近打开列表（功能规格 FR-5.5、FR-5.6、UI-12）
 
@@ -95,7 +81,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // 文件名列上双击打开文件（FR-5.5）；文件夹路径列上双击打开所在文件夹（§5.10）。
+    // 文件夹路径列上双击打开所在文件夹（§5.10）；文件名列上双击打开文件（FR-5.5）。
     // 两个处理器都标记已处理，所以事件不会再冒泡到列表上。
     private void OnRecentFileNameDoubleTapped(object? sender, TappedEventArgs e)
     {

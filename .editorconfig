@@ -33,3 +33,12 @@ dotnet_naming_style.private_fields_underscore.required_prefix = _
 dotnet_naming_rule.private_fields_use_underscore.symbols = private_fields
 dotnet_naming_rule.private_fields_use_underscore.style = private_fields_underscore
 dotnet_naming_rule.private_fields_use_underscore.severity = suggestion
+
+# Avalonia XAML 编译器
+
+# 主窗口与设置窗口只在代码里经由带参构造函数创建（App.axaml.cs、MainWindow.axaml.cs），
+# 从不通过运行时 XAML 加载器或 XAML 预览器加载，所以"没有公共无参构造函数"的 AVLN3001
+# 对本项目不适用。将来若要启用预览器，应改为接受 IServiceProvider 的构造函数，
+# 而不是删掉这一行。
+[*.axaml]
+avalonia_xaml_diagnostic.AVLN3001.severity = none

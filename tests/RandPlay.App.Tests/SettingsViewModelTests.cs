@@ -1,6 +1,7 @@
 using RandPlay.App.Localization;
 using RandPlay.App.Services;
 using RandPlay.App.ViewModels;
+using RandPlay.Core;
 using RandPlay.Core.Settings;
 using RandPlay.Tests;
 using Xunit;
@@ -41,6 +42,39 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Equal(
             new[] { FileTypeId.Video, FileTypeId.Image, FileTypeId.Custom },
             viewModel.FileTypes.Select(option => option.Id));
+    }
+
+    // 对话框底部显示版本号（§7.3）
+
+    [Fact]
+    public void VersionText_ContainsTheProjectVersion()
+    {
+        using SettingsViewModel viewModel = CreateViewModel(CreateSettings());
+
+        Assert.Contains(AppInfo.Version, viewModel.VersionText);
+    }
+
+    // FR-7.4：版本号不走 XAML 的 LocExtension，切换语言后必须自己重新触发。
+    [Fact]
+    public void VersionText_UpdatesWhenTheLanguageChanges()
+    {
+        LocalizationService localization = LocalizationService.Instance;
+        string original = localization.CurrentLanguage;
+        try
+        {
+            localization.ChangeLanguage(LanguageIds.DefaultCode);
+            using SettingsViewModel viewModel = CreateViewModel(CreateSettings());
+            string before = viewModel.VersionText;
+
+            localization.ChangeLanguage(LanguageId.ChineseSimplified.ToCode());
+
+            Assert.NotEqual(before, viewModel.VersionText);
+            Assert.Contains(AppInfo.Version, viewModel.VersionText);
+        }
+        finally
+        {
+            localization.ChangeLanguage(original);
+        }
     }
 
     // "更改…"只改草稿（FR-1.2）
@@ -266,6 +300,54 @@ public sealed class SettingsViewModelTests : IDisposable
         viewModel.SelectedFileType = viewModel.FileTypes[2];
         Assert.True(viewModel.IsCustomType);
         Assert.True(viewModel.ShowCustomExtensionsHint);
+    }
+
+    // FR-2.3、§7.3：内置类型在"自定义扩展名"位置只读显示预设扩展名；"自定义"时该位置为空。
+    [Fact]
+    public void BuiltInTypes_ShowTheirPresetExtensions()
+    {
+        SettingsService settings = CreateSettings(new AppSettings { FileTypeId = FileTypeId.Video });
+        using SettingsViewModel viewModel = CreateViewModel(settings);
+
+        Assert.Equal(".avi .mkv .mov .mp4 .wmv", viewModel.BuiltInExtensionsText);
+
+        viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Image);
+        Assert.Equal(".bmp .gif .jpeg .jpg .png", viewModel.BuiltInExtensionsText);
+
+        viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Custom);
+        Assert.Equal(string.Empty, viewModel.BuiltInExtensionsText);
+    }
+
+    // FR-2.3：输入框在自定义类型下可编辑并保留草稿；内置类型下只显示预设，忽略写入。
+    [Fact]
+    public void ExtensionsText_FollowsTheSelectedType()
+    {
+        SettingsService settings = CreateSettings(new AppSettings { FileTypeId = FileTypeId.Video });
+        using SettingsViewModel viewModel = CreateViewModel(settings);
+
+        Assert.Equal(".avi .mkv .mov .mp4 .wmv", viewModel.ExtensionsText);
+
+        viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Custom);
+        viewModel.ExtensionsText = "mkv; mp4";
+        Assert.Equal("mkv; mp4", viewModel.CustomExtensionsInput);
+
+        viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Image);
+        Assert.Equal(".bmp .gif .jpeg .jpg .png", viewModel.ExtensionsText);
+
+        viewModel.ExtensionsText = "ignored";
+        Assert.Equal("mkv; mp4", viewModel.CustomExtensionsInput);
+    }
+
+    [Fact]
+    public void BuiltInExtensionsText_RaisesChangeNotification_WhenTheTypeChanges()
+    {
+        using SettingsViewModel viewModel = CreateViewModel(CreateSettings());
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Image);
+
+        Assert.Contains(nameof(SettingsViewModel.BuiltInExtensionsText), changed);
     }
 
     // 用完要 Dispose，否则选项会一直挂在语言服务的通知上。

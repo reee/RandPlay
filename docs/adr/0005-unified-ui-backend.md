@@ -10,7 +10,7 @@ ADR-0004 为 Linux 保留了 `--backend x11|wayland` 开关，并引用了实验
 
 - 删除 `--backend` 参数与 `RANDPLAY_BACKEND` 环境变量，删除 `Avalonia.Wayland` 包引用与相关切换代码。
 - 启动时只调用 `UsePlatformDetect()`，窗口后端完全交给 Avalonia（Windows 上为 Win32；Linux 上由框架在会话中选择）。
-- "关于"对话框不再显示后端名称（功能规格 FR-12.1、§8.1）。
+- 不提供后端选择开关，也不在任何界面元素中暴露后端名称（后端由 Avalonia 自动选择，见功能规格 §8.1）。
 - 命令行只保留 `--data-dir`、`--version`、`--help` 与动作参数；`--backend` 按未知参数处理。
 
 ## 后果

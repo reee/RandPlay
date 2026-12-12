@@ -35,6 +35,9 @@ dotnet run --project src/RandPlay.App
 
 - `Directory.Build.props` sets `net10.0`, nullable, implicit usings, and
   `TreatWarningsAsErrors`; the build must stay free of compiler and analyzer warnings.
+- `AVLN3001` is turned off in `.editorconfig`: the two windows only expose constructors
+  that take services and are created in code, so the runtime XAML loader / previewer is
+  never used. Do not "fix" it by adding a parameterless constructor.
 - `global.json` only opts `dotnet test` into the runner that xUnit v3 requires on the .NET 10
   SDK; it has no `sdk` section and pins nothing — do not remove it.
 - `RandPlay.App.Tests` also checks the sources themselves: every locale key referenced from code

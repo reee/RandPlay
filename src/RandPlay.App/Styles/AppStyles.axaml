@@ -13,13 +13,6 @@
 
   <!-- ============ 排版 ============ -->
 
-  <!-- 区块标题（"最近打开"）。 -->
-  <Style Selector="TextBlock.title">
-    <Setter Property="FontSize" Value="15" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}" />
-  </Style>
-
   <!-- 元信息：列表里的路径列、进度文字、空状态。 -->
   <Style Selector="TextBlock.meta">
     <Setter Property="FontSize" Value="13" />
@@ -35,13 +28,6 @@
   <!-- 状态栏提示：字号同上标标签，但信息级提示用默认前景色（UI-1）；警告 / 错误由下面的语义色覆盖。 -->
   <Style Selector="TextBlock.status">
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}" />
-  </Style>
-
-  <!-- 关于对话框里的产品名。 -->
-  <Style Selector="TextBlock.display">
-    <Setter Property="FontSize" Value="24" />
-    <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}" />
   </Style>
 
@@ -62,18 +48,37 @@
   <!-- ============ 控件 ============ -->
 
   <!--
-    主按钮所在那一行里，两个按钮共用外形：等高、同字号、内容居中、同样的圆角。
-    宽度不在这里定，由视图按黄金分割给（252 : 156）；强调色与悬停 / 按下 / 禁用 / 焦点环
-    由主题的 accent 样式负责，颜色跟随系统 accent（ADR-0006）。
+    主按钮所在那一行里，两个按钮共用外形：等高、内容居中、同样的圆角，字号与字重沿用主题默认值
+    （主窗口正文 14 / Normal）。宽度不在这里定，由视图按黄金分割给（196 : 120）；
+    强调色与悬停 / 按下 / 禁用 / 焦点环由主题的 accent 样式负责，颜色跟随系统 accent（ADR-0006）。
   -->
   <Style Selector="Button.action">
-    <Setter Property="Height" Value="48" />
-    <Setter Property="FontSize" Value="16" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Height" Value="34" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="16,0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- 图标按钮（设置入口）：方形、无底色与边框，悬停 / 按下沿用主题反馈。
+       图标用正文色；按钮禁用时按 UI-3 只降低图标的透明度。 -->
+  <Style Selector="Button.icon">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.icon PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}" />
+  </Style>
+
+  <Style Selector="Button.icon:disabled PathIcon">
+    <Setter Property="Opacity" Value="0.4" />
   </Style>
 
   <!-- 卡片：白底 + 1 像素描边 + 8 圆角（最近打开列表）。 -->

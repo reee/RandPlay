@@ -20,14 +20,17 @@ public static class ExtensionSet
     // FR-2.4：结果不得含路径分隔符、空白或通配符。
     private static readonly char[] ForbiddenCharacters = ['/', '\\', '*', '?'];
 
-    /// <summary>由文件类型与用户的自定义输入得到有效扩展名集合（FR-2.5）。</summary>
-    public static IReadOnlyList<string> Resolve(FileTypeId typeId, string? customInput) => typeId switch
+    /// <summary>内置类型的预设扩展名；"自定义"与未知类型没有预设，返回空集合（FR-2.2）。</summary>
+    public static IReadOnlyList<string> BuiltIn(FileTypeId typeId) => typeId switch
     {
         FileTypeId.Video => Video,
         FileTypeId.Image => Image,
-        FileTypeId.Custom => ParseCustom(customInput),
         _ => [],
     };
+
+    /// <summary>由文件类型与用户的自定义输入得到有效扩展名集合（FR-2.5）。</summary>
+    public static IReadOnlyList<string> Resolve(FileTypeId typeId, string? customInput)
+        => typeId == FileTypeId.Custom ? ParseCustom(customInput) : BuiltIn(typeId);
 
     /// <summary>
     /// 解析用户的自定义输入（FR-2.4）：去掉前导 <c>*</c>，补上缺少的点；不合法的标记被丢弃。

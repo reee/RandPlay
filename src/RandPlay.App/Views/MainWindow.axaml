@@ -16,18 +16,8 @@
   </Window.Resources>
 
   <DockPanel>
-    <!-- 菜单栏（功能规格 §7.2）。文案里的 _X 是访问键（UI-4）。 -->
-    <Menu DockPanel.Dock="Top">
-      <MenuItem Header="{loc:LocExtension Key=App.Menu.File}">
-        <MenuItem Header="{loc:LocExtension Key=App.Menu.Settings}" Click="OnOpenSettingsClick" IsEnabled="{Binding CanEditSettings}" />
-        <MenuItem Header="{loc:LocExtension Key=App.Menu.Exit}" Click="OnExitClick" />
-      </MenuItem>
-      <MenuItem Header="{loc:LocExtension Key=App.Menu.Help}">
-        <MenuItem Header="{loc:LocExtension Key=App.Menu.About}" Click="OnOpenAboutClick" />
-      </MenuItem>
-    </Menu>
-
-    <!-- 状态栏（功能规格 §7.1）：左侧是当前目录（宽度受限，过长时中间省略），随后是最近一次提示。
+    <!-- 状态栏（功能规格 §7.1）：左侧是当前目录（宽度受限，过长时中间省略），随后是应用 / 索引状态
+         （可被索引操作与错误提示替换；打开文件不改写它，避免与最近打开列表重复）。
          右侧的快捷键状态随全局快捷键（§5.8）一起实现。 -->
     <Border DockPanel.Dock="Bottom"
             BorderBrush="{DynamicResource AppDividerBrush}"
@@ -65,30 +55,43 @@
       </Grid>
     </Border>
 
-    <!-- UI-2：按钮行高度固定，多余的空间全部留给最近打开列表。 -->
-    <Grid Margin="24,20,24,12" RowDefinitions="Auto,Auto,*">
-      <!-- 操作区（功能规格 §7.1）：主按钮与建立/重建索引等高、同字号并排，宽度按黄金分割（252 : 156）。
-           建立中主按钮禁用，右侧按钮原地变为"取消"。 -->
-      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12"
-                  HorizontalAlignment="Center">
-        <Button Classes="accent action" Width="252"
-                Content="{loc:LocExtension Key=Main.OpenRandom}"
-                Command="{Binding OpenRandomCommand}" />
-        <Button Classes="action" Width="156"
-                Content="{loc:LocExtension Key=Main.BuildIndex}"
-                Command="{Binding BuildIndexCommand}"
-                IsVisible="{Binding ShowBuildIndex}" />
-        <Button Classes="action" Width="156"
-                Content="{loc:LocExtension Key=Main.RebuildIndex}"
-                Command="{Binding BuildIndexCommand}"
-                IsVisible="{Binding ShowRebuildIndex}" />
-        <Button Classes="action" Width="156"
-                Content="{loc:LocExtension Key=Main.CancelBuild}"
-                Command="{Binding BuildIndexCancelCommand}"
-                IsVisible="{Binding IsBuilding}" />
-      </StackPanel>
+    <!-- UI-2：头部（操作按钮）高度固定，多余的空间全部留给列表。 -->
+    <Grid Margin="24,12,24,12" RowDefinitions="Auto,Auto,*">
+      <!-- 头部行（功能规格 §7.1）：最左侧是设置入口（§7.2），操作按钮靠右；不另加标题——
+           空列表时的占位文字已经说明了这一块的作用。
+           建立 / 重建索引在左（普通按钮，宽 120），"随机打开"在右（强调色、主按钮，宽 196），
+           两者等高、宽度按黄金分割；建立中主按钮禁用，索引按钮原地变为"取消"。 -->
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+        <Button Classes="icon"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="{loc:LocExtension Key=Settings.Title}"
+                ToolTip.Tip="{loc:LocExtension Key=Settings.Title}"
+                Click="OnOpenSettingsClick"
+                IsEnabled="{Binding CanEditSettings}">
+          <PathIcon Width="18" Height="18"
+                    Data="M19.14,12.94c0.04-0.3 0.06-0.61 0.06-0.94 0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14 0.23-0.41 0.12-0.61l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44-0.17 0.47-0.41l0.36-2.54c0.59-0.24 1.13-0.56 1.62-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59-0.22l1.92-3.32c0.12-0.22 0.07-0.47-0.12-0.61L19.14,12.94zM12,15.6c-1.98,0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z" />
+        </Button>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12"
+                    HorizontalAlignment="Right">
+          <Button Classes="action" Width="120"
+                  Content="{loc:LocExtension Key=Main.BuildIndex}"
+                  Command="{Binding BuildIndexCommand}"
+                  IsVisible="{Binding ShowBuildIndex}" />
+          <Button Classes="action" Width="120"
+                  Content="{loc:LocExtension Key=Main.RebuildIndex}"
+                  Command="{Binding BuildIndexCommand}"
+                  IsVisible="{Binding ShowRebuildIndex}" />
+          <Button Classes="action" Width="120"
+                  Content="{loc:LocExtension Key=Main.CancelBuild}"
+                  Command="{Binding BuildIndexCancelCommand}"
+                  IsVisible="{Binding IsBuilding}" />
+          <Button Classes="accent action" Width="196"
+                  Content="{loc:LocExtension Key=Main.OpenRandom}"
+                  Command="{Binding OpenRandomCommand}" />
+        </StackPanel>
+      </Grid>
 
-      <!-- 建立中：不定进度条与已找到的文件数（功能规格 §4.1、FR-3.4）。 -->
+      <!-- 建立中：不定进度条与已找到的文件数，位于头部下方、列表上方（功能规格 §4.1、FR-3.4）。 -->
       <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="6" IsVisible="{Binding IsBuilding}">
         <ProgressBar IsIndeterminate="True" />
         <TextBlock Classes="meta"
@@ -96,80 +99,75 @@
                    Text="{Binding BuildingText}" />
       </StackPanel>
 
-      <!-- 最近打开（功能规格 §5.5）：卡片容器里的两列列表。列宽为文件名 40%、文件夹路径占其余，不随内容变化。 -->
-      <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,24,0,0">
-        <TextBlock Grid.Row="0" Margin="0,0,0,8"
-                   Classes="title"
-                   Text="{loc:LocExtension Key=Main.RecentFiles}" />
-        <Border Grid.Row="1" Classes="card">
-          <Grid RowDefinitions="Auto,*">
-            <!-- 出现竖向滚动条时它会占去列表内容的一部分宽度，由后台代码在表头右侧留出同样的宽度，两列才对得齐。
-                 表头自身不留左右内边距，内边距放在两列的文字上，后台代码改表头 Margin 时才不会丢掉左边的对齐。 -->
-            <Border Grid.Row="0"
-                    BorderBrush="{DynamicResource AppCardStrokeBrush}"
-                    BorderThickness="0,0,0,1">
-              <Grid x:Name="RecentFilesHeader" ColumnDefinitions="2*,3*">
-                <TextBlock Grid.Column="0" Margin="12,8" Classes="caption"
-                           Text="{loc:LocExtension Key=Main.Column.FileName}" />
-                <TextBlock Grid.Column="1" Margin="12,8" Classes="caption"
-                           Text="{loc:LocExtension Key=Main.Column.FolderPath}" />
-              </Grid>
-            </Border>
-            <ListBox x:Name="RecentFilesList"
-                     Grid.Row="1"
-                     Classes="recent"
-                     ItemsSource="{Binding RecentFiles}"
-                     SelectedItem="{Binding SelectedRecentFile, Mode=TwoWay}"
-                     AutomationProperties.Name="{loc:LocExtension Key=Main.RecentFiles}"
-                     PointerPressed="OnRecentFilesPointerPressed"
-                     KeyDown="OnRecentFilesKeyDown">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:RecentFileItem">
-                  <!-- 文件已不存在的条目置灰（FR-5.6）。两列各自成块并带透明底，整格都是双击区域。 -->
-                  <Grid ColumnDefinitions="2*,3*"
-                        ToolTip.Tip="{Binding FullPath}"
-                        Classes.missing="{Binding IsMissing}">
-                    <!-- 文件名列：双击打开文件（FR-5.5）。 -->
-                    <Border Grid.Column="0" Background="Transparent" Padding="12,8"
-                            DoubleTapped="OnRecentFileNameDoubleTapped">
-                      <TextBlock Text="{Binding FileName}"
-                                 VerticalAlignment="Center"
-                                 TextTrimming="{x:Static TextTrimming.CharacterEllipsis}" />
-                    </Border>
-                    <!-- 文件夹路径列：双击打开所在文件夹（§5.10）。 -->
-                    <Border Grid.Column="1" Background="Transparent" Padding="12,8"
-                            DoubleTapped="OnRecentFolderDoubleTapped">
-                      <TextBlock Classes="meta"
-                                 VerticalAlignment="Center"
-                                 Text="{Binding FolderPath}"
-                                 TextTrimming="{x:Static TextTrimming.PathSegmentEllipsis}" />
-                    </Border>
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-              <ListBox.ContextMenu>
-                <ContextMenu>
-                  <MenuItem Header="{loc:LocExtension Key=Main.OpenFile}"
-                            Command="{Binding OpenRecentFileCommand}"
-                            CommandParameter="{Binding SelectedRecentFile}" />
-                  <MenuItem Header="{loc:LocExtension Key=Main.OpenContainingFolder}"
-                            Command="{Binding OpenContainingFolderCommand}"
-                            CommandParameter="{Binding SelectedRecentFile}" />
-                  <MenuItem Header="{loc:LocExtension Key=Main.RemoveFromList}"
-                            Command="{Binding RemoveRecentFileCommand}"
-                            CommandParameter="{Binding SelectedRecentFile}" />
-                </ContextMenu>
-              </ListBox.ContextMenu>
-            </ListBox>
-            <!-- 列表为空时的占位文字（FR-5.7）。 -->
-            <TextBlock Grid.Row="1"
-                       Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       IsHitTestVisible="False" Classes="meta"
-                       Text="{loc:LocExtension Key=Main.RecentEmpty}"
-                       IsVisible="{Binding !HasRecentFiles}" />
-          </Grid>
-        </Border>
-      </Grid>
+      <!-- 最近打开（功能规格 §5.5）：卡片容器里的两列列表。列宽为文件夹路径 60%（左）、文件名 40%（右），不随内容变化。 -->
+      <Border Grid.Row="2" Margin="0,8,0,0" Classes="card">
+        <Grid RowDefinitions="Auto,*">
+          <!-- 出现竖向滚动条时它会占去列表内容的一部分宽度，由后台代码在表头右侧留出同样的宽度，两列才对得齐。
+               表头自身不留左右内边距，内边距放在两列的文字上，后台代码改表头 Margin 时才不会丢掉左边的对齐。 -->
+          <Border Grid.Row="0"
+                  BorderBrush="{DynamicResource AppCardStrokeBrush}"
+                  BorderThickness="0,0,0,1">
+            <Grid x:Name="RecentFilesHeader" ColumnDefinitions="3*,2*">
+              <TextBlock Grid.Column="0" Margin="12,8" Classes="caption"
+                         Text="{loc:LocExtension Key=Main.Column.FolderPath}" />
+              <TextBlock Grid.Column="1" Margin="12,8" Classes="caption"
+                         Text="{loc:LocExtension Key=Main.Column.FileName}" />
+            </Grid>
+          </Border>
+          <ListBox x:Name="RecentFilesList"
+                   Grid.Row="1"
+                   Classes="recent"
+                   ItemsSource="{Binding RecentFiles}"
+                   SelectedItem="{Binding SelectedRecentFile, Mode=TwoWay}"
+                   AutomationProperties.Name="{loc:LocExtension Key=Main.RecentFiles}"
+                   PointerPressed="OnRecentFilesPointerPressed"
+                   KeyDown="OnRecentFilesKeyDown">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RecentFileItem">
+                <!-- 文件已不存在的条目置灰（FR-5.6）。两列各自成块并带透明底，整格都是双击区域。 -->
+                <Grid ColumnDefinitions="3*,2*"
+                      ToolTip.Tip="{Binding FullPath}"
+                      Classes.missing="{Binding IsMissing}">
+                  <!-- 文件夹路径列（左）：双击打开所在文件夹（§5.10）。 -->
+                  <Border Grid.Column="0" Background="Transparent" Padding="12,8"
+                          DoubleTapped="OnRecentFolderDoubleTapped">
+                    <TextBlock Classes="meta"
+                               VerticalAlignment="Center"
+                               Text="{Binding FolderPath}"
+                               TextTrimming="{x:Static TextTrimming.PathSegmentEllipsis}" />
+                  </Border>
+                  <!-- 文件名列（右）：双击打开文件（FR-5.5）。 -->
+                  <Border Grid.Column="1" Background="Transparent" Padding="12,8"
+                          DoubleTapped="OnRecentFileNameDoubleTapped">
+                    <TextBlock Text="{Binding FileName}"
+                               VerticalAlignment="Center"
+                               TextTrimming="{x:Static TextTrimming.CharacterEllipsis}" />
+                  </Border>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+            <ListBox.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="{loc:LocExtension Key=Main.OpenFile}"
+                          Command="{Binding OpenRecentFileCommand}"
+                          CommandParameter="{Binding SelectedRecentFile}" />
+                <MenuItem Header="{loc:LocExtension Key=Main.OpenContainingFolder}"
+                          Command="{Binding OpenContainingFolderCommand}"
+                          CommandParameter="{Binding SelectedRecentFile}" />
+                <MenuItem Header="{loc:LocExtension Key=Main.RemoveFromList}"
+                          Command="{Binding RemoveRecentFileCommand}"
+                          CommandParameter="{Binding SelectedRecentFile}" />
+              </ContextMenu>
+            </ListBox.ContextMenu>
+          </ListBox>
+          <!-- 列表为空时的占位文字（FR-5.7）。 -->
+          <TextBlock Grid.Row="1"
+                     Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     IsHitTestVisible="False" Classes="meta"
+                     Text="{loc:LocExtension Key=Main.RecentEmpty}"
+                     IsVisible="{Binding !HasRecentFiles}" />
+        </Grid>
+      </Border>
     </Grid>
   </DockPanel>
 </Window>

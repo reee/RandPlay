@@ -5,7 +5,7 @@ using Avalonia.Layout;
 namespace RandPlay.App.Views;
 
 /// <summary>
-/// 用代码搭建的对话框共用的外观（功能规格 §7.4、FR-12.1、OP-1）：宽度固定、高度随内容、
+/// 用代码搭建的对话框共用的外观（功能规格 §7.4、OP-1）：宽度固定、高度随内容、
 /// 不可调整大小；内容依次竖排，与窗口边框留出相同的空白。
 /// 底色与正文字号来自 AppStyles.axaml 里的 Window 样式，这里不重复设置。
 /// </summary>

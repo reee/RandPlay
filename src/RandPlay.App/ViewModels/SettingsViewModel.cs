@@ -58,6 +58,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SelectedFileType = FileTypes.FirstOrDefault(option => option.Id == current.FileTypeId) ?? FileTypes[0];
         CustomExtensionsInput = current.CustomExtensions;
         SelectedLanguage = Languages.FirstOrDefault(option => option.Value == current.Language) ?? Languages[0];
+
+        // 版本号是代码里的文案，不走 {loc:LocExtension}，必须自己跟随语言切换（FR-7.4）。
+        _localization.LanguageChanged += OnLanguageChanged;
     }
 
     /// <summary>文件类型对应的文案键（功能规格附录 B 的 `Settings.FileType.*`）。</summary>
@@ -74,12 +77,39 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>语言的三个选项（FR-7.2）。</summary>
     public IReadOnlyList<LanguageOption> Languages { get; }
 
+    /// <summary>对话框底部左侧的版本号（§7.3），参数来自工程版本号的唯一来源（FR-12.1）。</summary>
+    public string VersionText => _localization.Format(LocKeys.SettingsVersion, AppInfo.Version);
+
     /// <summary>设置已应用并保存；视图据此关闭对话框。</summary>
     public event EventHandler? Applied;
 
     public bool HasError => ErrorMessage.Length > 0;
 
     public bool IsCustomType => SelectedFileType?.Id == FileTypeId.Custom;
+
+    /// <summary>
+    /// 内置类型（视频 / 图像）的预设扩展名，在"自定义扩展名"位置只读显示，便于用户确认（功能规格 §7.3）。
+    /// 类型为"自定义"时为空——那里显示用户的输入。
+    /// </summary>
+    public string BuiltInExtensionsText => SelectedFileType is { Id: not FileTypeId.Custom } type
+        ? string.Join(' ', ExtensionSet.BuiltIn(type.Id))
+        : string.Empty;
+
+    /// <summary>
+    /// "自定义扩展名"输入框的实际内容：自定义类型下是用户的草稿输入，其他类型下是该类型的预设扩展名。
+    /// 只有自定义类型才接受写入，切走类型时用户的输入原样保留（FR-2.3）。
+    /// </summary>
+    public string ExtensionsText
+    {
+        get => IsCustomType ? CustomExtensionsInput : BuiltInExtensionsText;
+        set
+        {
+            if (IsCustomType)
+            {
+                CustomExtensionsInput = value;
+            }
+        }
+    }
 
     /// <summary>类型为"自定义"而有效扩展名集合为空时，输入框下方要给出提示（FR-2.7）。按草稿里的实时文本计算。</summary>
     public bool ShowCustomExtensionsHint
@@ -91,11 +121,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnSelectedFileTypeChanged(FileTypeOption? value)
     {
         OnPropertyChanged(nameof(IsCustomType));
+        OnPropertyChanged(nameof(BuiltInExtensionsText));
+        OnPropertyChanged(nameof(ExtensionsText));
         OnPropertyChanged(nameof(ShowCustomExtensionsHint));
     }
 
     partial void OnCustomExtensionsInputChanged(string value)
-        => OnPropertyChanged(nameof(ShowCustomExtensionsHint));
+    {
+        OnPropertyChanged(nameof(ExtensionsText));
+        OnPropertyChanged(nameof(ShowCustomExtensionsHint));
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+        => OnPropertyChanged(nameof(VersionText));
 
     /// <summary>"更改…"：用系统选择器选文件夹，只改草稿（FR-1.2）。</summary>
     [RelayCommand]
@@ -154,6 +192,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _localization.LanguageChanged -= OnLanguageChanged;
+
         foreach (FileTypeOption option in FileTypes)
         {
             option.Dispose();

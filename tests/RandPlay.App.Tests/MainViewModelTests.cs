@@ -436,10 +436,13 @@ public sealed class MainViewModelTests : IDisposable
         using MainContext context = Create(savedFolder: folder);
         await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
 
+        // 打开成功只更新最近列表；状态栏保留打开窗口时写入的索引摘要（功能规格 FR-4.5、§7.1）。
+        string statusBefore = context.ViewModel.StatusMessage;
+        Assert.Contains(LiteralPrefix(LocKeys.IndexReady), statusBefore);
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
 
         Assert.Equal(new[] { file }, context.Launcher.OpenedFiles);
-        Assert.Equal(LocalizationService.Instance.Format(LocKeys.StatusOpened, file), context.ViewModel.StatusMessage);
+        Assert.Equal(statusBefore, context.ViewModel.StatusMessage);
         Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
         Assert.Empty(context.Dialogs.Errors);
 

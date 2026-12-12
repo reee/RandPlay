@@ -57,11 +57,5 @@ internal static class LocKeys
     public const string SettingsLanguageEnglish = "Settings.Language.English";
     public const string SettingsLanguageChinese = "Settings.Language.Chinese";
 
-    public const string StatusOpened = "Status.Opened";
-
-    public const string AboutTitle = "About.Title";
-    public const string AboutText = "About.Text";
-    public const string AboutVersion = "About.Version";
-    public const string AboutPortable = "About.Portable";
-    public const string AboutThirdParty = "About.ThirdParty";
+    public const string SettingsVersion = "Settings.Version";
 }
