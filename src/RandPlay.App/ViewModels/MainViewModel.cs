@@ -38,6 +38,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // 状态栏上的一条提示。保留键与参数，语言切换时才能重新生成文案（FR-7.4）。
     private IReadOnlyList<StatusPart> _statusParts = [];
 
+    // 状态栏当前显示的提示是不是索引摘要。摘要里的数字与日期在构造时按当时语言格式化，
+    // 语言一变必须整段重建（FR-7.5）。
+    private bool _statusShowsIndexSummary;
+
+    // 当前索引状态对应的那段文案；它不在主窗口上常驻显示，只在打开窗口与设置变化时进状态栏。
+    private StatusPart _indexStatusPart = StatusPart.Info(LocKeys.IndexNone);
+
     private IndexState _indexState;
     private bool _indexLoaded;
 
@@ -50,12 +57,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private MessageSeverity _statusSeverity;
-
-    [ObservableProperty]
-    private string _indexStatusText = string.Empty;
-
-    [ObservableProperty]
-    private MessageSeverity _indexStatusSeverity;
 
     [ObservableProperty]
     private bool _isBuilding;
@@ -84,7 +85,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         _services.Settings.Changed += OnSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
-        RefreshIndexStatusText();
+        RefreshIndexStatus();
     }
 
     /// <summary>设置对话框确定后文件夹可能变了：更新显示并重新判定索引状态（FR-1.4、FR-2.6）。</summary>
@@ -92,6 +93,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         FolderPath = settings.Directory;
         RefreshIndexState();
+
+        // 主窗口上不再有常驻的索引状态行，设置一变就把新的状态放进状态栏。
+        ShowIndexStatusInStatusBar();
     }
 
     public bool HasFolder => FolderPath.Length > 0;
@@ -101,6 +105,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>建立索引期间不能修改设置（FR-3.2）："设置"菜单项据此禁用。</summary>
     public bool CanEditSettings => !IsBuilding;
+
+    /// <summary>
+    /// 是否已有索引文件（就绪、过期或已损坏都算）。有索引时按钮显示"重建索引"，
+    /// 没有时显示"建立索引"（功能规格 §7.1）。
+    /// </summary>
+    public bool HasIndex => _indexState != IndexState.None;
+
+    /// <summary>"建立索引"按钮的显示条件；建立中这两个按钮都让位给"取消"。</summary>
+    public bool ShowBuildIndex => !IsBuilding && !HasIndex;
+
+    /// <summary>"重建索引"按钮的显示条件。</summary>
+    public bool ShowRebuildIndex => !IsBuilding && HasIndex;
 
     /// <summary>最近打开的文件，最新在前。</summary>
     public IReadOnlyList<RecentFileItem> RecentFiles => _recentView;
@@ -119,6 +135,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await Task.Run(_services.Index.Load);
         _indexLoaded = true;
         RefreshIndexState();
+
+        // 索引状态（文件数与建立时间，或"过期/已损坏"）属于打开时看一次的信息，
+        // 主窗口上不常驻显示，这里放进状态栏（功能规格 §7.1）。
+        ShowIndexStatusInStatusBar();
     }
 
     /// <summary>重新检查最近文件是否仍然存在。窗口被激活时调用，失效的条目会及时置灰（FR-5.6）。</summary>
@@ -360,6 +380,44 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool CanRemoveRecentFile(RecentFileItem? item)
         => item is not null;
 
+    /// <summary>在文件管理器中显示这一项（功能规格 §5.5、§5.10）。只读操作，不影响最近文件列表。</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenContainingFolder))]
+    private async Task OpenContainingFolderAsync(RecentFileItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        LaunchResult result;
+        try
+        {
+            result = await Task.Run(() => _services.Launcher.OpenContainingFolder(item.FullPath));
+        }
+        catch (Exception exception)
+        {
+            await ShowErrorAsync(LocKeys.ErrorFolderOpenFailed, exception.Message);
+            return;
+        }
+
+        if (result.Success || result.Failure == LaunchFailure.Cancelled)
+        {
+            return;
+        }
+
+        if (result.Failure == LaunchFailure.TargetMissing)
+        {
+            await ShowErrorAsync(LocKeys.ErrorFileMissing);
+        }
+        else
+        {
+            await ShowErrorAsync(LocKeys.ErrorFolderOpenFailed, result.Error ?? item.FullPath);
+        }
+    }
+
+    private bool CanOpenContainingFolder(RecentFileItem? item)
+        => item is not null && !IsBuilding;
+
     /// <summary>把一项移出列表，不删除文件（FR-5.5）。</summary>
     [RelayCommand(CanExecute = nameof(CanRemoveRecentFile))]
     private void RemoveRecentFile(RecentFileItem? item)
@@ -376,8 +434,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsBuildingChanged(bool value)
     {
         OnPropertyChanged(nameof(CanEditSettings));
+        OnPropertyChanged(nameof(ShowBuildIndex));
+        OnPropertyChanged(nameof(ShowRebuildIndex));
         OpenRandomCommand.NotifyCanExecuteChanged();
         OpenRecentFileCommand.NotifyCanExecuteChanged();
+        OpenContainingFolderCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>用默认程序打开一个文件；成功后记入最近文件（功能规格 FR-4.5、FR-5.1）。</summary>
@@ -447,34 +508,41 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void RefreshIndexState()
     {
         _indexState = _services.Index.GetState(_services.Settings.Current.Directory, GetCurrentExtensions());
-        RefreshIndexStatusText();
+        RefreshIndexStatus();
+
+        // 按钮文案跟着"有没有索引文件"变化（建立索引 / 重建索引）。
+        OnPropertyChanged(nameof(HasIndex));
+        OnPropertyChanged(nameof(ShowBuildIndex));
+        OnPropertyChanged(nameof(ShowRebuildIndex));
         OpenRandomCommand.NotifyCanExecuteChanged();
     }
 
-    private void RefreshIndexStatusText()
+    private void RefreshIndexStatus()
     {
         FileIndex? index = _services.Index.Current;
-        if (_indexState == IndexState.Ready && index is not null)
+        _indexStatusPart = _indexState switch
         {
-            IndexStatusSeverity = MessageSeverity.Info;
             // FR-7.5：数字与日期按界面语言对应的文化显示。
-            IndexStatusText = _localization.Format(
+            IndexState.Ready when index is not null => StatusPart.Info(
                 LocKeys.IndexReady,
                 FormatCount(index.Files.Count),
-                index.BuiltAtUtc.ToLocalTime().ToString("g", _localization.Culture));
-            return;
-        }
-
-        // 过期与已损坏用警告色；其余（没有索引）用默认色。
-        IndexStatusSeverity = _indexState is IndexState.Stale or IndexState.Corrupt
-            ? MessageSeverity.Warning
-            : MessageSeverity.Info;
-        IndexStatusText = _indexState switch
-        {
-            IndexState.Stale => _localization[LocKeys.IndexStale],
-            IndexState.Corrupt => _localization[LocKeys.IndexCorrupt],
-            _ => _localization[LocKeys.IndexNone],
+                index.BuiltAtUtc.ToLocalTime().ToString("g", _localization.Culture)),
+            // 过期与已损坏用警告色；其余（没有索引）用默认色。
+            IndexState.Stale => StatusPart.Warning(LocKeys.IndexStale),
+            IndexState.Corrupt => StatusPart.Warning(LocKeys.IndexCorrupt),
+            _ => StatusPart.Info(LocKeys.IndexNone),
         };
+    }
+
+    /// <summary>把打开窗口时看的摘要放进状态栏：类型 · 索引状态（文件数与时间，或过期 / 已损坏）。</summary>
+    private void ShowIndexStatusInStatusBar()
+    {
+        SetStatus([
+            StatusPart.Info(SettingsViewModel.FileTypeKey(_services.Settings.Current.FileTypeId)),
+            StatusPart.Separator(),
+            _indexStatusPart,
+        ]);
+        _statusShowsIndexSummary = true;
     }
 
     /// <summary>弹错误对话框，同时把这条提示留在状态栏（功能规格 FR-4.6）。</summary>
@@ -490,6 +558,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void SetStatus(IReadOnlyList<StatusPart> parts)
     {
         _statusParts = parts;
+        _statusShowsIndexSummary = false;
 
         // 一条提示由几段组成时，整条按其中最严重的级别显示。
         StatusSeverity = parts.Select(part => part.Severity).DefaultIfEmpty(MessageSeverity.Info).Max();
@@ -505,8 +574,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         // 文案是在代码里拼出来的，界面语言一变要跟着重新生成（FR-7.4）。
-        StatusMessage = FormatStatus(_statusParts);
-        RefreshIndexStatusText();
+        RefreshIndexStatus();
+        if (_statusShowsIndexSummary)
+        {
+            // 摘要里的数字与日期是按旧语言格式化好的字符串，必须用新语言重新构造（FR-7.5）。
+            ShowIndexStatusInStatusBar();
+        }
+        else
+        {
+            StatusMessage = FormatStatus(_statusParts);
+        }
+
         if (IsBuilding)
         {
             BuildingText = _localization.Format(LocKeys.IndexBuilding, FormatCount(FilesFound));
@@ -524,5 +602,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         public static StatusPart Warning(string key, params object?[] arguments)
             => new(MessageSeverity.Warning, key, arguments);
+
+        /// <summary>几段之间的分隔符。</summary>
+        public static StatusPart Separator() => Info(LocKeys.MainStatusSeparator);
     }
 }

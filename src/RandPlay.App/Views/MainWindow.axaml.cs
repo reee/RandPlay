@@ -95,11 +95,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnRecentFilesDoubleTapped(object? sender, TappedEventArgs e)
+    // 文件名列上双击打开文件（FR-5.5）；文件夹路径列上双击打开所在文件夹（§5.10）。
+    // 两个处理器都标记已处理，所以事件不会再冒泡到列表上。
+    private void OnRecentFileNameDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (ItemFrom(e.Source) is RecentFileItem item)
+        if (ItemFrom(e.Source) is { } item)
         {
+            e.Handled = true;
             _ = ViewModel.OpenRecentFileCommand.ExecuteAsync(item);
+        }
+    }
+
+    private void OnRecentFolderDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (ItemFrom(e.Source) is { } item)
+        {
+            e.Handled = true;
+            ViewModel.OpenContainingFolderCommand.Execute(item);
         }
     }
 

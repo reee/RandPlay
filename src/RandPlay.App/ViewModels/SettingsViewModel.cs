@@ -41,9 +41,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         FileTypes =
         [
-            new FileTypeOption(FileTypeId.Video, LocKeys.SettingsFileTypeVideo, localization),
-            new FileTypeOption(FileTypeId.Image, LocKeys.SettingsFileTypeImage, localization),
-            new FileTypeOption(FileTypeId.Custom, LocKeys.SettingsFileTypeCustom, localization),
+            new FileTypeOption(FileTypeId.Video, FileTypeKey(FileTypeId.Video), localization),
+            new FileTypeOption(FileTypeId.Image, FileTypeKey(FileTypeId.Image), localization),
+            new FileTypeOption(FileTypeId.Custom, FileTypeKey(FileTypeId.Custom), localization),
         ];
         Languages =
         [
@@ -59,6 +59,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         CustomExtensionsInput = current.CustomExtensions;
         SelectedLanguage = Languages.FirstOrDefault(option => option.Value == current.Language) ?? Languages[0];
     }
+
+    /// <summary>文件类型对应的文案键（功能规格附录 B 的 `Settings.FileType.*`）。</summary>
+    internal static string FileTypeKey(FileTypeId id) => id switch
+    {
+        FileTypeId.Image => LocKeys.SettingsFileTypeImage,
+        FileTypeId.Custom => LocKeys.SettingsFileTypeCustom,
+        _ => LocKeys.SettingsFileTypeVideo,
+    };
 
     /// <summary>文件类型的三个选项（FR-2.1）。</summary>
     public IReadOnlyList<FileTypeOption> FileTypes { get; }

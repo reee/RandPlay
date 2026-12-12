@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    设计令牌（功能规格 §7.7）。界面固定浅色（UI-7），所以不需要 ThemeDictionaries。
+    将来要支持深色：把下面的画刷移进 Light / Dark 两个主题字典，并把 App.axaml 的
+    RequestedThemeVariant 改回跟随系统即可，视图不需要改动。
+  -->
+
+  <!-- 表面与描边 -->
+  <SolidColorBrush x:Key="AppWindowBackgroundBrush" Color="#F3F3F3" />
+  <SolidColorBrush x:Key="AppCardBackgroundBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="AppCardStrokeBrush" Color="#E5E5E5" />
+  <SolidColorBrush x:Key="AppDividerBrush" Color="#E5E5E5" />
+
+  <!-- 文字 -->
+  <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#1B1B1B" />
+  <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#5D5D5D" />
+  <SolidColorBrush x:Key="AppTextTertiaryBrush" Color="#8A8A8A" />
+
+  <!-- 提示级别（UI-1）：系统警告色在浅色背景上对比度不足，改用同色系的加深变体；
+       错误色用 Fluent 的 critical 红（#C42B1C）的固定值，不去引用主题内部键名。 -->
+  <SolidColorBrush x:Key="WarningTextBrush" Color="#8C5A00" />
+  <SolidColorBrush x:Key="ErrorTextBrush" Color="#C42B1C" />
+</ResourceDictionary>

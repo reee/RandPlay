@@ -5,74 +5,65 @@
         x:Class="RandPlay.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="{loc:LocExtension Key=Settings.Title}"
-        Width="560"
+        Width="640"
         SizeToContent="Height"
         CanResize="False"
+        CanMinimize="False"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner">
 
-  <!-- 功能规格 §7.3：文件夹、类型与扩展名只作用于草稿，确定时一并应用；语言立即生效。
-       全局快捷键（功能规格 §5.8）尚未实现。 -->
-  <StackPanel Margin="24">
+  <!-- 功能规格 §7.3：标签位于控件上方；文件夹、类型与扩展名只作用于草稿，确定时一并应用；语言立即生效。
+       全局快捷键（功能规格 §5.8）尚未实现，界面上不预留位置。 -->
+  <StackPanel Margin="24,20,24,24" Spacing="20">
     <!-- 文件夹（功能规格 §5.1） -->
-    <Grid ColumnDefinitions="Auto,*,Auto">
-      <TextBlock Grid.Column="0"
-                 VerticalAlignment="Center"
-                 Margin="0,0,12,0"
-                 Text="{loc:LocExtension Key=Settings.Folder}" />
-      <TextBox x:Name="FolderBox"
-               Grid.Column="1"
-               AutomationProperties.Name="{loc:LocExtension Key=Settings.Folder}"
-               PlaceholderText="{loc:LocExtension Key=Settings.FolderPlaceholder}"
-               Text="{Binding FolderInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-      <Button Grid.Column="2"
-              Margin="8,0,0,0" MinWidth="88"
-              Content="{loc:LocExtension Key=Settings.Browse}"
-              Command="{Binding BrowseCommand}" />
-    </Grid>
+    <StackPanel Spacing="6">
+      <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Folder}" />
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBox x:Name="FolderBox"
+                 AutomationProperties.Name="{loc:LocExtension Key=Settings.Folder}"
+                 PlaceholderText="{loc:LocExtension Key=Settings.FolderPlaceholder}"
+                 Text="{Binding FolderInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <Button Grid.Column="1"
+                Margin="8,0,0,0" MinWidth="88"
+                Content="{loc:LocExtension Key=Settings.Browse}"
+                Command="{Binding BrowseCommand}" />
+      </Grid>
+    </StackPanel>
 
     <!-- 类型与自定义扩展名（功能规格 §5.2） -->
-    <Grid ColumnDefinitions="Auto,Auto,Auto,*" RowDefinitions="Auto,Auto" Margin="0,10,0,0">
-      <TextBlock Grid.Row="0" Grid.Column="0"
-                 VerticalAlignment="Center" Margin="0,0,12,0"
-                 Text="{loc:LocExtension Key=Settings.FileType}" />
-      <ComboBox Grid.Row="0" Grid.Column="1"
-                MinWidth="150"
-                AutomationProperties.Name="{loc:LocExtension Key=Settings.FileType}"
-                ItemsSource="{Binding FileTypes}"
-                SelectedItem="{Binding SelectedFileType, Mode=TwoWay}">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:FileTypeOption">
-            <TextBlock Text="{Binding Name}" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-      <TextBlock Grid.Row="0" Grid.Column="2"
-                 VerticalAlignment="Center" Margin="16,0,12,0"
-                 Text="{loc:LocExtension Key=Settings.CustomExtensions}" />
-      <!-- 只有"自定义"类型可以编辑（FR-2.3）；其他类型下禁用但保留内容。 -->
-      <TextBox Grid.Row="0" Grid.Column="3"
-               AutomationProperties.Name="{loc:LocExtension Key=Settings.CustomExtensions}"
-               PlaceholderText="{loc:LocExtension Key=Settings.CustomExtensions}"
-               Text="{Binding CustomExtensionsInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-               IsEnabled="{Binding IsCustomType}" />
-      <!-- 类型为"自定义"而有效扩展名集合为空时的提示，警告色（FR-2.7）。 -->
-      <TextBlock Grid.Row="1" Grid.Column="3"
-                 Margin="0,4,0,0"
-                 Text="{loc:LocExtension Key=Settings.CustomExtensionsHint}"
-                 TextWrapping="Wrap"
-                 Classes="warning"
-                 IsVisible="{Binding ShowCustomExtensionsHint}" />
+    <Grid ColumnDefinitions="*,*">
+      <StackPanel Grid.Column="0" Margin="0,0,16,0" Spacing="6">
+        <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.FileType}" />
+        <ComboBox HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="{loc:LocExtension Key=Settings.FileType}"
+                  ItemsSource="{Binding FileTypes}"
+                  SelectedItem="{Binding SelectedFileType, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FileTypeOption">
+              <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Spacing="6">
+        <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.CustomExtensions}" />
+        <!-- 只有"自定义"类型可以编辑（FR-2.3）；其他类型下禁用但保留内容。 -->
+        <TextBox AutomationProperties.Name="{loc:LocExtension Key=Settings.CustomExtensions}"
+                 Text="{Binding CustomExtensionsInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding IsCustomType}" />
+        <!-- 类型为"自定义"而有效扩展名集合为空时的提示，警告色（FR-2.7）。 -->
+        <TextBlock Classes="caption warning"
+                   Text="{loc:LocExtension Key=Settings.CustomExtensionsHint}"
+                   TextWrapping="Wrap"
+                   IsVisible="{Binding ShowCustomExtensionsHint}" />
+      </StackPanel>
     </Grid>
 
     <!-- 语言（功能规格 §5.7） -->
-    <Grid ColumnDefinitions="Auto,*" Margin="0,10,0,0">
-      <TextBlock Grid.Column="0"
-                 VerticalAlignment="Center"
-                 Margin="0,0,12,0"
-                 Text="{loc:LocExtension Key=Settings.Language}" />
-      <ComboBox Grid.Column="1"
-                HorizontalAlignment="Stretch"
+    <StackPanel Spacing="6">
+      <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Language}" />
+      <ComboBox Width="280" HorizontalAlignment="Left"
                 AutomationProperties.Name="{loc:LocExtension Key=Settings.Language}"
                 ItemsSource="{Binding Languages}"
                 SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}">
@@ -82,18 +73,18 @@
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
-    </Grid>
+    </StackPanel>
 
-    <!-- 校验或保存失败时说明原因，对话框保持打开（功能规格 DR-4）。 -->
-    <TextBlock Text="{Binding ErrorMessage}"
-               IsVisible="{Binding HasError}"
-               TextWrapping="Wrap"
-               Margin="0,16,0,0"
-               Classes.error="{Binding HasError}" />
+    <!-- 校验或保存失败时说明原因，对话框保持打开（功能规格 DR-4、§7.3）。 -->
+    <Border Classes="error-banner" IsVisible="{Binding HasError}">
+      <TextBlock Text="{Binding ErrorMessage}"
+                 TextWrapping="Wrap"
+                 Classes="error" />
+    </Border>
 
-    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,24,0,0">
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
       <!-- UI-6：回车触发"确定"，Esc 触发"取消"（由 IsCancel 的按钮自动处理）。 -->
-      <Button Content="{loc:LocExtension Key=Common.OK}" Command="{Binding ApplyCommand}" IsDefault="True" MinWidth="88" />
+      <Button Classes="accent" Content="{loc:LocExtension Key=Common.OK}" Command="{Binding ApplyCommand}" IsDefault="True" MinWidth="88" />
       <Button Content="{loc:LocExtension Key=Common.Cancel}" IsCancel="True" MinWidth="88" Click="OnCancelClick" />
     </StackPanel>
   </StackPanel>

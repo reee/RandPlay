@@ -7,7 +7,7 @@
 
 - 语言与运行时：**C# / .NET 10（LTS）**。
 - 界面框架：**Avalonia 12**（当前 12.2.1），MVVM 模式，`CommunityToolkit.Mvvm`。
-- Avalonia 相关的依赖以官方 12.2.1 应用模板为准，版本彼此保持一致：`Avalonia`、`Avalonia.Desktop`、`Avalonia.Themes.Fluent2`、`Avalonia.Fonts.Inter`，以及仅 Debug 构建带入资产的 `AvaloniaUI.DiagnosticsSupport`（开发期诊断工具）。
+- Avalonia 相关的依赖以官方 12.2.1 应用模板为准，版本彼此保持一致：`Avalonia`、`Avalonia.Desktop`、`Avalonia.Themes.Fluent2`，以及仅 Debug 构建带入资产的 `AvaloniaUI.DiagnosticsSupport`（开发期诊断工具）。模板里的 `Avalonia.Fonts.Inter` 已按 UI-8（使用系统界面字体）移除，见 ADR-0006。
 - 测试：xUnit v3；界面冒烟测试使用 `Avalonia.Headless`。
 
 ## 理由

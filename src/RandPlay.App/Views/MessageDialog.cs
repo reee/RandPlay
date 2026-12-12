@@ -21,6 +21,8 @@ internal static class MessageDialog
             IsDefault = true,
             IsCancel = true,
         };
+        // 只有一个动作的对话框，默认按钮用强调色不会产生歧义。
+        ok.Classes.Add("accent");
 
         Window window = Create(owner, localization[LocKeys.ErrorTitle], message, ok);
         ok.Click += (_, _) => window.Close();

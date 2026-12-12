@@ -24,32 +24,39 @@ internal static class AboutDialog
             HorizontalAlignment = HorizontalAlignment.Right,
         };
 
-        var details = new StackPanel { Spacing = 6 };
-        details.Children.Add(new TextBlock
-        {
-            Text = AppInfo.ProductName,
-            FontSize = 20,
-            FontWeight = FontWeight.SemiBold,
-        });
+        var details = new StackPanel { Spacing = 8 };
+        details.Children.Add(Line(AppInfo.ProductName, classes: "display"));
         details.Children.Add(Line(localization[LocKeys.AboutText], wrap: true));
-        details.Children.Add(Line(localization.Format(LocKeys.AboutVersion, version)));
+        details.Children.Add(Meta(localization.Format(LocKeys.AboutVersion, version)));
         if (isPortable)
         {
-            details.Children.Add(Line(localization[LocKeys.AboutPortable]));
+            details.Children.Add(Meta(localization[LocKeys.AboutPortable]));
         }
 
-        details.Children.Add(Line(localization[LocKeys.AboutThirdParty], wrap: true, topMargin: 12));
+        details.Children.Add(Meta(localization[LocKeys.AboutThirdParty], wrap: true, topMargin: 12));
 
         Window window = DialogWindow.Create(owner, localization[LocKeys.AboutTitle], 460, details, close);
         close.Click += (_, _) => window.Close();
         return window;
     }
 
-    private static TextBlock Line(string text, bool wrap = false, double topMargin = 0)
-        => new()
+    private static TextBlock Line(string text, bool wrap = false, double topMargin = 0, string? classes = null)
+    {
+        var block = new TextBlock
         {
             Text = text,
             TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
             Margin = new Thickness(0, topMargin, 0, 0),
         };
+        if (classes is not null)
+        {
+            block.Classes.Add(classes);
+        }
+
+        return block;
+    }
+
+    // 版本、便携模式与第三方说明都是次要信息，用 .meta 类取字号与颜色（功能规格 §7.7）。
+    private static TextBlock Meta(string text, bool wrap = false, double topMargin = 0)
+        => Line(text, wrap, topMargin, classes: "meta");
 }

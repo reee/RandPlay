@@ -49,14 +49,14 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         using MainContext context = Create(savedFolder: folder);
         await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
-        Assert.Equal(MessageSeverity.Info, context.ViewModel.IndexStatusSeverity);
+        Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
 
         context.Services.Settings.Update(settings => settings with { Directory = _directory.Root });
 
         Assert.Equal(_directory.Root, context.ViewModel.FolderPath);
         Assert.True(context.ViewModel.HasFolder);
-        Assert.Equal(MessageSeverity.Warning, context.ViewModel.IndexStatusSeverity);
-        Assert.Equal(LocalizationService.Instance[LocKeys.IndexStale], context.ViewModel.IndexStatusText);
+        Assert.Equal(MessageSeverity.Warning, context.ViewModel.StatusSeverity);
+        Assert.Contains(LocalizationService.Instance[LocKeys.IndexStale], context.ViewModel.StatusMessage);
     }
 
     // FR-2.6：类型一变同样重新判定；改回去就恢复为就绪。
@@ -68,10 +68,10 @@ public sealed class MainViewModelTests : IDisposable
         await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
 
         context.Services.Settings.Update(settings => settings with { FileTypeId = FileTypeId.Image });
-        Assert.Equal(MessageSeverity.Warning, context.ViewModel.IndexStatusSeverity);
+        Assert.Equal(MessageSeverity.Warning, context.ViewModel.StatusSeverity);
 
         context.Services.Settings.Update(settings => settings with { FileTypeId = FileTypeId.Video });
-        Assert.Equal(MessageSeverity.Info, context.ViewModel.IndexStatusSeverity);
+        Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
     }
 
     // 索引状态（FR-4.8）
@@ -83,8 +83,8 @@ public sealed class MainViewModelTests : IDisposable
 
         await context.ViewModel.InitializeAsync();
 
-        Assert.Equal(LocalizationService.Instance[LocKeys.IndexNone], context.ViewModel.IndexStatusText);
-        Assert.Equal(MessageSeverity.Info, context.ViewModel.IndexStatusSeverity);
+        Assert.Contains(LocalizationService.Instance[LocKeys.IndexNone], context.ViewModel.StatusMessage);
+        Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
     }
 
     [Fact]
@@ -97,9 +97,9 @@ public sealed class MainViewModelTests : IDisposable
         await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, files));
 
         LocalizationService localization = LocalizationService.Instance;
-        Assert.Equal(MessageSeverity.Info, context.ViewModel.IndexStatusSeverity);
-        Assert.StartsWith(LiteralPrefix(LocKeys.IndexReady), context.ViewModel.IndexStatusText);
-        Assert.Contains(1234.ToString("N0", localization.Culture), context.ViewModel.IndexStatusText);
+        Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
+        Assert.Contains(LiteralPrefix(LocKeys.IndexReady), context.ViewModel.StatusMessage);
+        Assert.Contains(1234.ToString("N0", localization.Culture), context.ViewModel.StatusMessage);
     }
 
     [Fact]
@@ -111,8 +111,8 @@ public sealed class MainViewModelTests : IDisposable
             context,
             FileIndex.Create(_directory.CreateFolder("elsewhere"), ExtensionSet.Video, ["a.mp4"]));
 
-        Assert.Equal(LocalizationService.Instance[LocKeys.IndexStale], context.ViewModel.IndexStatusText);
-        Assert.Equal(MessageSeverity.Warning, context.ViewModel.IndexStatusSeverity);
+        Assert.Contains(LocalizationService.Instance[LocKeys.IndexStale], context.ViewModel.StatusMessage);
+        Assert.Equal(MessageSeverity.Warning, context.ViewModel.StatusSeverity);
     }
 
     [Fact]
@@ -123,8 +123,8 @@ public sealed class MainViewModelTests : IDisposable
 
         await context.ViewModel.InitializeAsync();
 
-        Assert.Equal(LocalizationService.Instance[LocKeys.IndexCorrupt], context.ViewModel.IndexStatusText);
-        Assert.Equal(MessageSeverity.Warning, context.ViewModel.IndexStatusSeverity);
+        Assert.Contains(LocalizationService.Instance[LocKeys.IndexCorrupt], context.ViewModel.StatusMessage);
+        Assert.Equal(MessageSeverity.Warning, context.ViewModel.StatusSeverity);
     }
 
     // 建立索引（FR-3.1 到 FR-3.8）
@@ -195,7 +195,6 @@ public sealed class MainViewModelTests : IDisposable
                 2.ToString("N0", LocalizationService.Instance.Culture)),
             context.ViewModel.StatusMessage);
         Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
-        Assert.Equal(MessageSeverity.Info, context.ViewModel.IndexStatusSeverity);
         Assert.Empty(context.Dialogs.Errors);
         Assert.False(context.ViewModel.IsBuilding);
         Assert.True(File.Exists(context.Services.Paths.IndexPath));
@@ -285,7 +284,7 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.Equal(LocalizationService.Instance[LocKeys.IndexCancelled], context.ViewModel.StatusMessage);
         Assert.Equal(new[] { "a.mp4" }, CurrentIndex(context).Files);
-        Assert.Equal(MessageSeverity.Info, context.ViewModel.IndexStatusSeverity);
+        Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
         Assert.False(context.ViewModel.IsBuilding);
 
         void CancelWhenTheBuildStarts(object? sender, PropertyChangedEventArgs args)
@@ -517,10 +516,12 @@ public sealed class MainViewModelTests : IDisposable
             launch: _ => LaunchResult.Fail(LaunchFailure.Cancelled));
         await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
 
+        // 状态栏这时是打开窗口时写入的索引状态，取消打开不应改变它。
+        string statusBefore = context.ViewModel.StatusMessage;
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
 
         Assert.Empty(context.Dialogs.Errors);
-        Assert.Equal(string.Empty, context.ViewModel.StatusMessage);
+        Assert.Equal(statusBefore, context.ViewModel.StatusMessage);
         Assert.Empty(context.ViewModel.RecentFiles);
     }
 
@@ -555,6 +556,41 @@ public sealed class MainViewModelTests : IDisposable
         await context.ViewModel.OpenRecentFileCommand.ExecuteAsync(item);
 
         Assert.Equal(new[] { file, file }, context.Launcher.OpenedFiles);
+    }
+
+    // §5.10：最近列表里"打开所在文件夹"只交给平台层，不改变列表与选中项。
+    [Fact]
+    public async Task OpenContainingFolder_AsksTheLauncher_AndLeavesTheListAlone()
+    {
+        string folder = _directory.CreateFolder("videos");
+        string file = _directory.CreateFile("videos/a.mp4");
+        using MainContext context = Create(savedFolder: folder);
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
+        RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
+
+        await context.ViewModel.OpenContainingFolderCommand.ExecuteAsync(item);
+
+        Assert.Equal(new[] { file }, context.Launcher.OpenedFolders);
+        Assert.Single(context.ViewModel.RecentFiles);
+        Assert.Empty(context.Dialogs.Errors);
+    }
+
+    // §5.10：文件已不存在时给出 Error.FileMissing，而不是"无法打开文件夹"。
+    [Fact]
+    public async Task OpenContainingFolder_WhenTheFileIsGone_ReportsIt()
+    {
+        string folder = _directory.CreateFolder("videos");
+        string file = _directory.CreateFile("videos/a.mp4");
+        using MainContext context = Create(savedFolder: folder);
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
+        RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
+        File.Delete(file);
+
+        await context.ViewModel.OpenContainingFolderCommand.ExecuteAsync(item);
+
+        Assert.Equal(new[] { LocalizationService.Instance[LocKeys.ErrorFileMissing] }, context.Dialogs.Errors);
     }
 
     // FR-5.5：移除只影响列表，不删除文件。
@@ -620,15 +656,39 @@ public sealed class MainViewModelTests : IDisposable
             localization.ChangeLanguage(LanguageIds.DefaultCode);
             await context.ViewModel.BuildIndexCommand.ExecuteAsync(null);
             string englishStatus = context.ViewModel.StatusMessage;
-            string englishIndexText = context.ViewModel.IndexStatusText;
             Assert.Equal(localization.Format(LocKeys.IndexDone, "1"), englishStatus);
 
             localization.ChangeLanguage(LanguageId.ChineseSimplified.ToCode());
 
             Assert.Equal(localization.Format(LocKeys.IndexDone, "1"), context.ViewModel.StatusMessage);
             Assert.NotEqual(englishStatus, context.ViewModel.StatusMessage);
-            Assert.StartsWith(LiteralPrefix(LocKeys.IndexReady), context.ViewModel.IndexStatusText);
-            Assert.NotEqual(englishIndexText, context.ViewModel.IndexStatusText);
+        }
+        finally
+        {
+            localization.ChangeLanguage(original);
+        }
+    }
+
+    // FR-7.4、FR-7.5：状态栏里的索引摘要随语言整段重建，数字与日期用新语言的文化。
+    [Fact]
+    public async Task ChangingTheLanguage_RegeneratesTheIndexSummaryInTheStatusBar()
+    {
+        LocalizationService localization = LocalizationService.Instance;
+        string original = localization.CurrentLanguage;
+        try
+        {
+            string folder = _directory.CreateFolder("videos");
+            using MainContext context = Create(savedFolder: folder);
+            await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+
+            localization.ChangeLanguage(LanguageIds.DefaultCode);
+            string englishStatus = context.ViewModel.StatusMessage;
+            Assert.Contains(LiteralPrefix(LocKeys.IndexReady), englishStatus);
+
+            localization.ChangeLanguage(LanguageId.ChineseSimplified.ToCode());
+
+            Assert.NotEqual(englishStatus, context.ViewModel.StatusMessage);
+            Assert.Contains(LiteralPrefix(LocKeys.IndexReady), context.ViewModel.StatusMessage);
         }
         finally
         {
@@ -689,10 +749,21 @@ public sealed class MainViewModelTests : IDisposable
     {
         public List<string> OpenedFiles { get; } = [];
 
+        public List<string> OpenedFolders { get; } = [];
+
         public LaunchResult OpenFile(string path)
         {
             OpenedFiles.Add(path);
             return openFile(path);
+        }
+
+        // 打开所在文件夹先不区分细节，测试只关心"被请求过"与失败提示。
+        public LaunchResult OpenContainingFolder(string path)
+        {
+            OpenedFolders.Add(path);
+            return File.Exists(path)
+                ? LaunchResult.Ok
+                : LaunchResult.Fail(LaunchFailure.TargetMissing, path);
         }
     }
 

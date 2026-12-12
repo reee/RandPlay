@@ -11,6 +11,9 @@ internal static class LocKeys
     public const string CommonNo = "Common.No";
     public const string CommonClose = "Common.Close";
 
+    // 状态栏里几段之间的分隔符（§7.1）；它也是用户可见文本，所以进文案表（FR-7.1）。
+    public const string MainStatusSeparator = "Main.StatusSeparator";
+
     public const string DialogSelectFolder = "Dialog.SelectFolder";
 
     public const string SettingsFileTypeVideo = "Settings.FileType.Video";
@@ -46,6 +49,7 @@ internal static class LocKeys
     public const string ErrorLaunchFailed = "Error.LaunchFailed";
     public const string ErrorNoAssociation = "Error.NoAssociation";
     public const string ErrorFileMissing = "Error.FileMissing";
+    public const string ErrorFolderOpenFailed = "Error.FolderOpenFailed";
     public const string ErrorUnexpectedTitle = "Error.UnexpectedTitle";
     public const string ErrorUnexpectedBody = "Error.UnexpectedBody";
 
