@@ -2,7 +2,7 @@
 
 > **本文档是 v2 实现的唯一输入**（净室规则见 [`README.md`](README.md)）。
 > 约定：**必须**=强制要求；**应当**=默认做法，偏离需说明理由；**可以**=可选。
-> 旧版的实际行为见 [`legacy-behavior.md`](legacy-behavior.md)，缺陷处置见 [`legacy-defects.md`](legacy-defects.md)——实现阶段**不需要也不应该**阅读这两份文档之外去查看旧代码。
+> 旧版的实际行为见 [`legacy-behavior.md`](legacy-behavior.md)，缺陷处置见 [`legacy-defects.md`](legacy-defects.md)；旧实现已从仓库删除，实现阶段只需要本文档。
 
 ## 1. 目标与范围
 

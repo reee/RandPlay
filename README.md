@@ -1,175 +1,139 @@
 # RandPlay - Random File Player
 
-RandPlay is a Windows desktop application that randomly opens files from a user-selected directory using the system's default application. It indexes files matching video, image, or custom extensions and exposes a simple GUI: build an index, open a random file, view recent files.
+RandPlay randomly opens a file from a folder you choose, using the system's default application.
+It indexes the files that match a video, image, or custom extension set, and keeps the GUI
+deliberately small: pick a folder, build an index, open a random file, review what you opened
+recently.
 
-- Target: Windows 10+, CMake 3.16+, Visual Studio 2019+ (or Build Tools), Windows 10 SDK
-- Language: C++17 / Win32 API
-- Localization: English and Simplified Chinese, loaded at runtime from resource-only DLLs
+Cross-platform: **Windows** and **Arch Linux** (niri, Wayland). Built with **C# / .NET 10** and
+**Avalonia 12**.
+
+## Status
+
+This repository is the v2 rewrite. The complete target behaviour is specified in
+[`docs/spec/functional-spec.md`](docs/spec/functional-spec.md); items such as the global shortcut,
+single-instance command forwarding and Linux desktop integration are not implemented yet.
 
 ## Features
 
-- Select a directory and scan it recursively for files
-- Choose from predefined file types (videos, images) or specify custom extensions
-- Build an index of matching files
-- Randomly open files using the system's default application
-- View the current file path and open its containing folder
-- Global hotkey support for opening a random file from anywhere
-- Live-switchable UI language (English / Simplified Chinese)
+- Recursively index a folder by file type (video, image) or by custom extensions
+- Build, rebuild and cancel indexing; the scan runs in the background
+- Open a random indexed file with the system default application
+- Recently opened list (newest first, capped at 100) with *Open file*, *Open containing folder*
+  and *Remove from list*
+- *Open containing folder* selects the file in Explorer on Windows and asks the Linux file
+  manager through `org.freedesktop.FileManager1.ShowItems`, falling back to opening the folder
+- Settings for folder, file type, custom extensions and language (Simplified Chinese / English,
+  following the system by default)
+- Fixed light theme with the system UI font, HiDPI-ready
+- Portable mode (`portable` marker next to the executable) and `--data-dir`
+- Command line: `--version`, `--help`, `--data-dir <path>`
 
-## Build
+## Build and run
 
-The canonical build is CMake. From the repo root:
+Requires the .NET 10 SDK. From the repository root:
 
 ```
-cmake -B build -A x64
-cmake --build build --config Release
+dotnet build RandPlay.sln -c Release
+dotnet test RandPlay.sln
+dotnet run --project src/RandPlay.App
 ```
 
-Use `--config Debug` for a debug build. Outputs land in `build/bin/{Debug,Release}/`.
+## Data locations
 
-The build produces **three targets that must ship together** in the same directory:
+| File | Windows | Linux | Portable mode |
+|---|---|---|---|
+| `settings.json` | `%APPDATA%\RandPlay\` | `$XDG_CONFIG_HOME/randplay/` | `<exe>/data/` |
+| `index.json` | `%LOCALAPPDATA%\RandPlay\` | `$XDG_DATA_HOME/randplay/` | `<exe>/data/` |
 
-- `RandPlay.exe` — the GUI application
-- `RandPlay_en.dll` — English language resources
-- `RandPlay_zh_cn.dll` — Simplified Chinese language resources
+Portable mode is enabled by a file named `portable` next to the executable; `--data-dir` overrides
+both locations. See [`docs/adr/0002-data-locations-and-formats.md`](docs/adr/0002-data-locations-and-formats.md).
 
-The EXE loads language resources from the DLLs at runtime; if a DLL is missing it falls back to English, then to resources embedded in the EXE.
-
-### Build scripts
-
-Convenience batch scripts live in `scripts/` (flat layout) and auto-locate CMake via `PATH` or `vswhere`:
-
-| Script | Description |
-|--------|-------------|
-| `scripts\build.bat` | Dev build. Optional args: `debug`, `run` (combinable, e.g. `build.bat debug run`) |
-| `scripts\build_release.bat` | Clean → Release build → zip distribution package under `dist\RandPlay_<version>\` |
-| `scripts\dev.bat` | Interactive dev menu (build / release / clean / run / open output dir) |
-| `scripts\functions.bat` | Shared helper library sourced by the other scripts |
-
-See [`scripts/README.md`](scripts/README.md) for full details.
-
-## How to Use
-
-1. Click **Browse...** to select a directory
-2. Choose a file type from the dropdown (Video Files, Image Files, or Custom Extension)
-3. If selecting **Custom Extension**, enter the desired extension (e.g. `.txt`)
-4. Click **Build Index** to scan the directory and create an index of matching files
-5. Click **Open Random File** (or press the configured global hotkey) to randomly open a file
-6. Right-click a recent file in the list to **Open File** or **Open Folder**
-7. Use **Settings** to switch language, configure the global hotkey, or change file extensions
-
-## Data Files
-
-- `index.dat` — binary file index, located in the **executable's directory**
-- `settings.dat` — binary settings dump, located in the **current working directory**
-
-> Note: these two files live in different directories and diverge if the app is launched from a different working directory.
-
-## Project Structure
+## Project structure
 
 ```
 RandPlay/
-├── src/                          # Source code
-│   ├── main.cpp                  # WinMain, WindowProc, message loop, global state
-│   ├── constants/                # AppConstants.h, ResourceIds.h
-│   ├── core/                     # Business logic (Utils, Settings, FileIndexer,
-│   │                             #   LanguageManager, HotkeyManager, ResourceDLL)
-│   └── ui/                       # UIHelpers
-├── resources/                    # .rc files, icons, string tables
-│   ├── RandPlay.rc               # EXE resources (English fallback embedded)
-│   ├── RandPlay_en.rc            # English resource DLL
-│   ├── RandPlay_zh_cn.rc         # Chinese resource DLL
-│   ├── icons/RandPlay.ico
-│   └── strings/                  # lang_en.rc, lang_zh_cn.rc (string tables)
-├── include/pch.h                 # Precompiled header
-├── scripts/                      # Build/dev batch scripts
-│   ├── build.bat
-│   ├── build_release.bat
-│   ├── dev.bat
-│   ├── functions.bat
-│   └── README.md
-├── CMakeLists.txt
-├── AGENTS.md                     # Guidance for coding agents
-└── CMAKE_CONFIG.md               # CMake/compiler options (partially stale)
+├── src/
+│   ├── RandPlay.App/       Avalonia UI, view models, localization, startup
+│   ├── RandPlay.Core/      Settings, index, scanning, recent files, atomic writes
+│   └── RandPlay.Platform/  Launcher, console attach, native message box
+├── tests/                  App and Core tests plus shared helpers
+├── docs/
+│   ├── spec/               Functional spec and verification checklist
+│   └── adr/                Architecture decision records
+├── RandPlay.sln
+└── AGENTS.md               Guidance for coding agents
 ```
 
-## Requirements
+## License
 
-- Windows 10 or later
-- CMake 3.16+ (or the version shipped with Visual Studio)
-- Visual Studio 2019+ or Visual Studio Build Tools, with the Windows 10 SDK
+MIT. See [`LICENSE`](LICENSE).
 
 ---
 
 # RandPlay - 随机文件播放器
 
-RandPlay 是一个 Windows 桌面应用程序，使用系统默认程序从用户选择的目录中随机打开文件。它索引匹配视频、图片或自定义扩展名的文件，并提供简单的图形界面：构建索引、随机打开文件、查看最近文件。
+RandPlay 从你选定的文件夹里**随机抽取一个文件，用系统默认程序打开**。它按视频、图像或自定义
+扩展名建立索引，界面刻意保持简单：选文件夹、建立索引、随机打开、查看最近打开。
 
-- 目标平台：Windows 10+，CMake 3.16+，Visual Studio 2019+（或 Build Tools），Windows 10 SDK
-- 语言：C++17 / Win32 API
-- 本地化：英文与简体中文，运行时从资源 DLL 加载
+跨平台：**Windows** 与 **Arch Linux**（niri，Wayland）。使用 **C# / .NET 10** 与
+**Avalonia 12** 编写。
 
-## 功能特点
+## 状态
 
-- 选择目录并递归扫描文件
-- 从预定义文件类型（视频、图片）中选择，或指定自定义扩展名
-- 构建匹配文件的索引
-- 使用系统默认程序随机打开文件
-- 查看当前文件路径并打开其所在文件夹
-- 支持全局快捷键，可在任意位置触发随机打开
-- UI 语言可实时切换（英文 / 简体中文）
+本仓库是 v2 重写。完整的目标行为见
+[`docs/spec/functional-spec.md`](docs/spec/functional-spec.md)；全局快捷键、单实例命令转发、
+Linux 桌面集成等条目尚未实现。
 
-## 构建
+## 功能
 
-标准构建方式为 CMake，在仓库根目录执行：
+- 按文件类型（视频、图像）或自定义扩展名递归建立索引
+- 建立、重建与取消索引，扫描在后台进行
+- 用系统默认程序随机打开索引中的文件
+- 最近打开列表（最新在前，上限 100 项）：打开文件、打开所在文件夹、从列表移除
+- 打开所在文件夹：Windows 在资源管理器中选中文件；Linux 通过
+  `org.freedesktop.FileManager1.ShowItems` 请求文件管理器，失败时回退为打开文件夹
+- 设置文件夹、文件类型、自定义扩展名与语言（简体中文 / 英文，默认跟随系统）
+- 固定浅色主题、系统界面字体，支持高 DPI
+- 便携模式（可执行文件旁的 `portable` 标记文件）与 `--data-dir`
+- 命令行：`--version`、`--help`、`--data-dir <路径>`
+
+## 构建与运行
+
+需要 .NET 10 SDK。在仓库根目录执行：
 
 ```
-cmake -B build -A x64
-cmake --build build --config Release
+dotnet build RandPlay.sln -c Release
+dotnet test RandPlay.sln
+dotnet run --project src/RandPlay.App
 ```
 
-使用 `--config Debug` 进行调试构建。产物输出到 `build/bin/{Debug,Release}/`。
+## 数据位置
 
-构建会产生**三个必须一同发布到同一目录的目标**：
+| 文件 | Windows | Linux | 便携模式 |
+|---|---|---|---|
+| `settings.json` | `%APPDATA%\RandPlay\` | `$XDG_CONFIG_HOME/randplay/` | `<exe>/data/` |
+| `index.json` | `%LOCALAPPDATA%\RandPlay\` | `$XDG_DATA_HOME/randplay/` | `<exe>/data/` |
 
-- `RandPlay.exe` — 图形界面应用程序
-- `RandPlay_en.dll` — 英文语言资源
-- `RandPlay_zh_cn.dll` — 简体中文语言资源
+可执行文件旁存在名为 `portable` 的文件时进入便携模式；`--data-dir` 的优先级高于两者。详见
+[`docs/adr/0002-data-locations-and-formats.md`](docs/adr/0002-data-locations-and-formats.md)。
 
-EXE 在运行时从 DLL 加载语言资源；若 DLL 缺失，则依次回退到英文、EXE 内嵌资源。
+## 项目结构
 
-### 构建脚本
+```
+RandPlay/
+├── src/
+│   ├── RandPlay.App/       Avalonia 界面、视图模型、本地化、启动
+│   ├── RandPlay.Core/      设置、索引、扫描、最近文件、原子写入
+│   └── RandPlay.Platform/  启动器、控制台附着、原生消息框
+├── tests/                  应用与核心测试及公共辅助
+├── docs/
+│   ├── spec/               功能规格与验证清单
+│   └── adr/                架构决策记录
+├── RandPlay.sln
+└── AGENTS.md               编码代理的工作指引
+```
 
-便捷批处理脚本位于 `scripts/`（扁平结构），会通过 `PATH` 或 `vswhere` 自动定位 CMake：
+## 许可
 
-| 脚本 | 说明 |
-|------|------|
-| `scripts\build.bat` | 开发构建。可选参数：`debug`、`run`（可组合，如 `build.bat debug run`） |
-| `scripts\build_release.bat` | 清理 → Release 构建 → 在 `dist\RandPlay_<版本>\` 下打包 |
-| `scripts\dev.bat` | 交互式开发菜单（构建 / 发布 / 清理 / 运行 / 打开输出目录） |
-| `scripts\functions.bat` | 其他脚本共享的公共函数库 |
-
-详见 [`scripts/README.md`](scripts/README.md)。
-
-## 使用方法
-
-1. 点击**浏览...**选择一个目录
-2. 从下拉菜单中选择文件类型（视频文件、图片文件或自定义扩展名）
-3. 若选择**自定义扩展名**，请输入所需扩展名（例如 `.txt`）
-4. 点击**构建索引**扫描目录并创建匹配文件索引
-5. 点击**打开随机文件**（或按下配置的全局快捷键）随机打开一个文件
-6. 在最近文件列表中右键单击，可选择**打开文件**或**打开文件夹**
-7. 通过**设置**切换语言、配置全局快捷键或更改文件扩展名
-
-## 数据文件
-
-- `index.dat` — 二进制文件索引，位于**可执行文件所在目录**
-- `settings.dat` — 二进制设置转储，位于**当前工作目录**
-
-> 注意：这两个文件位于不同目录，若从其他工作目录启动应用，二者会不一致。
-
-## 系统要求
-
-- Windows 10 或更高版本
-- CMake 3.16+（或随 Visual Studio 安装的版本）
-- Visual Studio 2019+ 或 Visual Studio Build Tools，含 Windows 10 SDK
+MIT，见 [`LICENSE`](LICENSE)。
