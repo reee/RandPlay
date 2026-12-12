@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RandPlay
+GenericName=Random File Player
+Comment=Open a random file from a folder with the system default application
+Exec=randplay
+Icon=randplay
+Terminal=false
+Categories=AudioVideo;Video;Graphics;
+Keywords=random;video;image;player;
+StartupWMClass=randplay

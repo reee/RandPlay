@@ -157,6 +157,6 @@ T/
 
 | ID | 验证内容 | 预期 | 方法 |
 |---|---|---|---|
-| P-I1 | Windows 便携包 | 解压即用，未安装 .NET 的机器上可运行 | 干净虚拟机 |
-| P-I2 | Arch 包 | `makepkg -si` 成功；`pacman -Qi randplay` 依赖含 `dotnet-runtime`；应用出现在启动器中 | 构建 |
-| P-I3 | 许可 | 包内含项目 `LICENSE` 与第三方声明 | 检查 |
+| P-I1 | Windows 便携包 | 在已安装 .NET 10 运行时的干净虚拟机上解压即用；未安装时由 .NET 主机给出明确提示而非静默失败 | 干净虚拟机（装有 / 未装运行时各一次） |
+| P-I2 | Arch 包 | `makepkg -si` 成功；`pacman -Qi randplay` 依赖含 `dotnet-runtime`；应用出现在启动器中；窗口的 `StartupWMClass` / Wayland `app_id` 为 `randplay` | 构建 |
+| P-I3 | 许可 | 包内含项目 `LICENSE` 与 `THIRD-PARTY-NOTICES.md` | 检查 |

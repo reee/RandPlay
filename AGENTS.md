@@ -62,6 +62,10 @@ tests/
 ├── RandPlay.App.Tests/  UI/view-model and source-level checks
 ├── RandPlay.Core.Tests/ Core logic
 └── Shared/              Test helpers
+
+packaging/
+├── windows/             pack.ps1: framework-dependent single-file zip (needs PowerShell 5.1)
+└── arch/                build.sh + PKGBUILD template: pacman package
 ```
 
 - Data locations: ADR-0002. Settings are `settings.json` under the platform config directory,
@@ -73,6 +77,9 @@ tests/
 - Visual language: fixed light Fluent 2 (UI-7). Colors live only in
   `src/RandPlay.App/Styles/Tokens.axaml`; typography and control styles live only in
   `Styles/AppStyles.axaml`; views must not hardcode colors. No manual DPI math (UI-8, UI-9).
+- Packaging follows spec §11: both scripts read `<Version>` from `Directory.Build.props` and ship
+  `LICENSE` + `THIRD-PARTY-NOTICES.md`. Windows is framework-dependent (ADR-0007); the Arch
+  package depends on the system `dotnet-runtime`.
 
 ## Conventions
 

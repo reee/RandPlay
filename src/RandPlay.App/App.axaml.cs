@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using RandPlay.App.Startup;
 using RandPlay.App.Views;
+using RandPlay.Core;
 
 namespace RandPlay.App;
 
@@ -14,6 +15,8 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        // 功能规格 §11：桌面入口的 StartupWMClass / Wayland app_id 与 Linux 命令名一致。
+        Name = AppInfo.DesktopAppId;
         AvaloniaXamlLoader.Load(this);
     }
 

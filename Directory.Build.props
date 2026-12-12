@@ -1,5 +1,5 @@
 <Project>
-  <!-- 所有工程的公共属性。版本号的唯一来源（功能规格 FR-12.2）。 -->
+  <!-- 所有工程的公共属性。版本号的唯一来源（功能规格 FR-12.1）。 -->
   <PropertyGroup>
     <Version>2.0.0</Version>
     <Product>RandPlay</Product>

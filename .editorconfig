@@ -11,10 +11,14 @@ indent_size = 4
 [*.{csproj,props,targets,axaml,xaml,json,manifest,editorconfig,yml,yaml,sln}]
 indent_size = 2
 
+# Windows PowerShell 5.1 只有看到 BOM 才按 UTF-8 读取脚本，否则中文注释与字符串会乱码。
+[*.ps1]
+charset = utf-8-bom
+
 [*.md]
 trim_trailing_whitespace = false
 
-[PKGBUILD]
+[PKGBUILD*]
 indent_size = 2
 
 # C#

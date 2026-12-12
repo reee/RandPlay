@@ -39,6 +39,30 @@ dotnet test RandPlay.sln
 dotnet run --project src/RandPlay.App
 ```
 
+## Packaging
+
+Version numbers and package file names come from [`Directory.Build.props`](Directory.Build.props).
+
+Windows (PowerShell; framework-dependent single-file executable plus `LICENSE`, `README.md` and
+`THIRD-PARTY-NOTICES.md`; the target machine needs the
+[.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0)):
+
+```
+powershell -ExecutionPolicy Bypass -File packaging/windows/pack.ps1
+```
+
+Output: `dist/RandPlay-<version>-win-x64.zip` (pass `-Runtime win-arm64` for ARM64).
+The package does not bundle the .NET runtime; see `docs/adr/0007-windows-framework-dependent.md`.
+
+Arch Linux (requires `base-devel`, `git` and `dotnet-sdk`; the package itself depends on `dotnet-runtime`):
+
+```
+bash packaging/arch/build.sh
+```
+
+Output: `dist/arch/randplay-<version>-1-<arch>.pkg.tar.zst`, ready for `sudo pacman -U`.
+Pass `--dirty` to package the current working tree instead of `HEAD`.
+
 ## Data locations
 
 | File | Windows | Linux | Portable mode |
@@ -61,6 +85,7 @@ RandPlay/
 ├── docs/
 │   ├── spec/               Functional spec and verification checklist
 │   └── adr/                Architecture decision records
+├── packaging/              Windows and Arch Linux packaging scripts
 ├── RandPlay.sln
 └── AGENTS.md               Guidance for coding agents
 ```
@@ -108,6 +133,29 @@ dotnet test RandPlay.sln
 dotnet run --project src/RandPlay.App
 ```
 
+## 打包
+
+版本号与包文件名都取自 [`Directory.Build.props`](Directory.Build.props)。
+
+Windows（PowerShell；框架依赖单文件可执行程序 + `LICENSE` + `README.md` + `THIRD-PARTY-NOTICES.md`；
+目标机器需安装 [.NET 10 运行时](https://dotnet.microsoft.com/download/dotnet/10.0)）：
+
+```
+powershell -ExecutionPolicy Bypass -File packaging/windows/pack.ps1
+```
+
+产物：`dist/RandPlay-<版本>-win-x64.zip`（ARM64 用 `-Runtime win-arm64`）。
+包内不含 .NET 运行时，详见 [`docs/adr/0007-windows-framework-dependent.md`](docs/adr/0007-windows-framework-dependent.md)。
+
+Arch Linux（需要 `base-devel`、`git` 与 `dotnet-sdk`，包本身依赖 `dotnet-runtime`）：
+
+```
+bash packaging/arch/build.sh
+```
+
+产物：`dist/arch/randplay-<版本>-1-<架构>.pkg.tar.zst`，可直接 `sudo pacman -U` 安装。
+加 `--dirty` 可打包当前工作树（含未提交改动）而不是 `HEAD`。
+
 ## 数据位置
 
 | 文件 | Windows | Linux | 便携模式 |
@@ -130,6 +178,7 @@ RandPlay/
 ├── docs/
 │   ├── spec/               功能规格与验证清单
 │   └── adr/                架构决策记录
+├── packaging/              Windows 与 Arch Linux 打包脚本
 ├── RandPlay.sln
 └── AGENTS.md               编码代理的工作指引
 ```

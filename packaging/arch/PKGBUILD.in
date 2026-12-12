@@ -1,0 +1,48 @@
+# 由 packaging/arch/build.sh 生成：版本号与校验和来自仓库，请勿手工修改（功能规格 §11）。
+# Maintainer: Hong
+
+pkgname=randplay
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='Open a random file from a folder with the system default application'
+arch=('x86_64' 'aarch64')
+url='https://github.com/reee/RandPlay'
+license=('MIT')
+depends=('dotnet-runtime' 'hicolor-icon-theme')
+makedepends=('dotnet-sdk')
+source=("$pkgname-$pkgver.tar.gz" 'randplay.desktop' 'randplay.png')
+sha256sums=('@SHA256_SOURCE@' '@SHA256_DESKTOP@' '@SHA256_ICON@')
+
+build() {
+  cd "$pkgname-$pkgver"
+
+  # 依赖系统的 dotnet-runtime，只发布框架相关版本（功能规格 §11）。
+  dotnet publish src/RandPlay.App/RandPlay.App.csproj \
+    --configuration Release \
+    --self-contained false \
+    --output "$srcdir/publish" \
+    -p:DebugType=None \
+    -p:DebugSymbols=false \
+    -p:ContinuousIntegrationBuild=true
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  dotnet test RandPlay.sln --configuration Release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+
+  install -d "$pkgdir/usr/lib/$pkgname"
+  cp -a "$srcdir/publish/." "$pkgdir/usr/lib/$pkgname/"
+
+  # 规格要求命令名为 randplay；发布产物是 RandPlay（AssemblyName）。
+  install -d "$pkgdir/usr/bin"
+  ln -s "/usr/lib/$pkgname/RandPlay" "$pkgdir/usr/bin/$pkgname"
+
+  install -Dm644 "$srcdir/randplay.desktop" "$pkgdir/usr/share/applications/randplay.desktop"
+  install -Dm644 "$srcdir/randplay.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/randplay.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 THIRD-PARTY-NOTICES.md "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-NOTICES.md"
+}

@@ -15,6 +15,9 @@ bld/
 [Ll]og/
 [Ll]ogs/
 
+# Packaging output
+dist/
+
 # Visual Studio files
 .vs/
 *.suo
