@@ -105,14 +105,17 @@ public partial class SettingsWindow : Window
     // 走对话框既有的错误横幅（FR-8.16）。async void 里的异常不会被外部观察，必须就地捕获。
     private async void OnCopySnippetClick(object? sender, RoutedEventArgs e)
     {
+        IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null)
+        {
+            // 剪贴板不可用：直接走错误横幅，不必自抛异常再自捕。
+            // reason 是给错误文案 {0} 填充的简短技术性说明，不是界面文案，不进附录 B。
+            _viewModel.ReportCopySnippetFailed("clipboard unavailable");
+            return;
+        }
+
         try
         {
-            IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is null)
-            {
-                throw new InvalidOperationException("The clipboard is not available for this window.");
-            }
-
             await clipboard.SetTextAsync(_viewModel.ExternalSnippet);
         }
         catch (Exception exception)

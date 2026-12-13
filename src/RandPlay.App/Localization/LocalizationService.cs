@@ -75,6 +75,12 @@ public sealed class LocalizationService
         return arguments.Length == 0 ? template : string.Format(_culture, template, arguments);
     }
 
+    /// <summary>
+    /// 取默认（英文）文案表里指定键的文本：命令行输出固定为英文，不随界面语言变化（FR-9.7）。
+    /// 默认文案表已由构造器加载进缓存，这里只读缓存；缺少该文案表时按构造器的报错路径失败。
+    /// </summary>
+    public string EnglishText(string key) => _catalogs[LanguageIds.DefaultCode][key];
+
     /// <summary>按设置值切换语言；"跟随系统"在此时解析（FR-7.3）。</summary>
     public void ApplySetting(LanguageId setting)
         => ChangeLanguage(setting == LanguageId.Auto ? ResolveAutoLanguage() : setting.ToCode());

@@ -99,7 +99,8 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
     /// <summary>
     /// 按订阅顺序调用动作处理器，并等每个返回的 Task 完成（= 界面线程已受理动作，FR-9.4）。
     /// 等待期间进程退出（取消）时返回 <c>false</c>，本次连接不写应答。处理器的 Task 以异常结束
-    /// 说明动作已执行但失败——界面线程仍然活着，活性判定按已受理算，异常只观察不外抛。
+    /// 说明动作已执行但失败——界面线程仍然活着，活性判定按已受理算，异常只观察不外抛；
+    /// 处理器同步抛出（如退出竞态下界面线程 Post 失败）同样按已受理算，任何处理器异常都不能终止监听循环。
     /// </summary>
     private async Task<bool> ActionAcceptedAsync(InstanceAction action, CancellationToken cancellationToken)
     {
@@ -111,10 +112,27 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
 
         foreach (Func<InstanceAction, Task> handler in handlers.GetInvocationList().Cast<Func<InstanceAction, Task>>())
         {
-            Task accepted = handler(action);
+            Task accepted;
+            try
+            {
+                accepted = handler(action);
+            }
+            catch (Exception)
+            {
+                // 处理器同步抛出（退出竞态下 Dispatcher.UIThread.Post 抛 InvalidOperationException 这类）：
+                // 与"Task 以异常结束"同等按已受理计，异常只观察不外抛，继续处理下一个处理器、循环存活。
+                continue;
+            }
+
             await Task.WhenAny(accepted, Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
             if (!accepted.IsCompleted)
             {
+                // 等待期间进程退出：本次连接不应答。处理器稍后若以异常结束也要观察，避免未观察任务异常。
+                _ = accepted.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted,
+                    TaskScheduler.Default);
                 return false;
             }
 

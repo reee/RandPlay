@@ -51,7 +51,20 @@ public static class InstanceForwarder
         // leaveOpen：读取器不接管管道，关闭只由上面的 using（客户端流）负责一次。
         using var reader = new StreamReader(pipe, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
         Task<string?> acknowledgement = reader.ReadLineAsync();
-        if (!acknowledgement.Wait(remaining))
+        bool answered;
+        try
+        {
+            answered = acknowledgement.Wait(remaining);
+        }
+        catch (AggregateException aggregate)
+            when (aggregate.Flatten().InnerExceptions.All(e => e is IOException or TimeoutException or UnauthorizedAccessException or ObjectDisposedException))
+        {
+            // 等待应答期间连接中断（例如对端恰在收尾时断开）：动作已发出、不重试，按无应答处理（FR-9.4），
+            // 不让异常逃逸出 Forward 崩溃第二个 CLI 进程。
+            return ForwardResult.Unresponsive;
+        }
+
+        if (!answered)
         {
             // 超时后管道随作用域关闭，进行中的读会因此失败；结果已定，观察掉这个异常避免其未观察。
             _ = acknowledgement.ContinueWith(

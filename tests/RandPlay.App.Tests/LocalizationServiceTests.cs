@@ -1,5 +1,6 @@
 using System.Globalization;
 using RandPlay.App.Localization;
+using RandPlay.App.Startup;
 using RandPlay.Core.Settings;
 using Xunit;
 
@@ -127,6 +128,29 @@ public sealed class LocalizationServiceTests
 
             localization.ApplySetting(LanguageId.English);
             Assert.Equal(LanguageIds.DefaultCode, localization.CurrentLanguage);
+        }
+        finally
+        {
+            localization.ChangeLanguage(original);
+        }
+    }
+
+    // FR-9.7：命令行输出固定为英文。EnglishText 始终返回附录 B 的英文文本，不随界面语言变化；
+    // 对照断言证明界面文案确实切走了，不是恰好停在英文。
+    [Fact]
+    public void EnglishText_ReturnsAppendixBEnglish_NotAffectedByUiLanguage()
+    {
+        LocalizationService localization = LocalizationService.Instance;
+        string original = localization.CurrentLanguage;
+        const string Expected = "RandPlay is already running but is not responding.";
+        try
+        {
+            localization.ChangeLanguage(LanguageId.ChineseSimplified.ToCode());
+
+            Assert.Equal(Expected, localization.EnglishText(LocKeys.ErrorInstanceUnresponsive));
+            Assert.NotEqual(Expected, localization[LocKeys.ErrorInstanceUnresponsive]);
+            // FR-9.4 的命令行提示走的就是这条路径。
+            Assert.Equal(Expected, InstanceHandoff.UnresponsiveMessage);
         }
         finally
         {
