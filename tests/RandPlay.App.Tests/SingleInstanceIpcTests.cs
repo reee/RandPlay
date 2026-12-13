@@ -41,7 +41,7 @@ public sealed class SingleInstanceIpcTests
 {
     private static string UniquePipeName() => "RandPlayTest." + Guid.NewGuid().ToString("N");
 
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public async Task Forward_LiveServer_ReceivesActionAndAcks()
     {
         string pipeName = UniquePipeName();
@@ -61,7 +61,7 @@ public sealed class SingleInstanceIpcTests
         Assert.Equal(InstanceAction.OpenRandom, action);
     }
 
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Forward_NoListener_UnresponsiveOnlyAfterTimeout()
     {
         var timeout = TimeSpan.FromMilliseconds(600);
@@ -74,7 +74,7 @@ public sealed class SingleInstanceIpcTests
         Assert.True(stopwatch.Elapsed >= timeout, $"returned after {stopwatch.Elapsed}");
     }
 
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Forward_ServerAcceptsButNeverAcks_Unresponsive()
     {
         string pipeName = UniquePipeName();
@@ -100,7 +100,7 @@ public sealed class SingleInstanceIpcTests
 
     // FR-9.4 活性判定的实质：ok 必须等动作被界面侧受理（处理器 Task 完成）后才写。
     // 处理器永不完成（模拟界面线程挂死）时，即使管道与握手都在，也按无应答处理。
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Forward_HandlerTaskNeverCompletes_Unresponsive()
     {
         string pipeName = UniquePipeName();
@@ -116,7 +116,7 @@ public sealed class SingleInstanceIpcTests
 
     // 监听循环健壮性：处理器同步抛出（退出竞态下界面线程 Post 失败这类 InvalidOperationException）
     // 按"已受理"计——仍然应答 ok，且监听循环存活，能继续处理下一次转发（FR-9.4）。
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Forward_HandlerThrowsSynchronously_AcksOkAndLoopSurvives()
     {
         string pipeName = UniquePipeName();
@@ -144,7 +144,7 @@ public sealed class SingleInstanceIpcTests
 
     // 服务器写完 ok 后立即关闭连接（不等对端 EOF），旧监听套接字不再留下收尾窗口：
     // 连续转发应稳定成功，无需任何等待。
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Forward_RepeatedHandshakes_AllForwarded()
     {
         string pipeName = UniquePipeName();
@@ -169,7 +169,7 @@ public sealed class SingleInstanceIpcTests
 
     // 没有订阅者时服务器不得替界面线程假应答 ok（FR-9.4 的活性判定要求 ok 只代表界面侧受理）：
     // 连接被直接关闭，转发方读到 EOF，按无应答处理。
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Forward_NoSubscriber_NoAckUnresponsive()
     {
         string pipeName = UniquePipeName();
@@ -184,7 +184,7 @@ public sealed class SingleInstanceIpcTests
 
     // 协议命令都是短行：绕过协议直连管道灌超长行，服务器按非法处理（不应答、关闭连接），
     // 且监听继续，能处理之后的正常转发。
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public async Task OverlongLine_NoAckAndListeningContinues()
     {
         string pipeName = UniquePipeName();
@@ -219,7 +219,7 @@ public sealed class SingleInstanceIpcTests
         Assert.Equal(ForwardResult.Forwarded, result);
     }
 
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Lock_SecondAcquireFailsWhileHeld()
     {
         using TestDirectory directory = TestDirectory.Create();
@@ -235,7 +235,7 @@ public sealed class SingleInstanceIpcTests
         Assert.True(first.TryAcquire());
     }
 
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public void Lock_AfterReleaseAcquireSucceeds()
     {
         using TestDirectory directory = TestDirectory.Create();
