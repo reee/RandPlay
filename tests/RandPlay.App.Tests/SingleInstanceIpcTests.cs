@@ -173,20 +173,23 @@ public sealed class SingleInstanceIpcTests
         using (NamedPipeClientStream probe = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
         {
             await probe.ConnectAsync(5000, TestContext.Current.CancellationToken);
-            await probe.WriteAsync(Encoding.UTF8.GetBytes(new string('x', 200) + "\n"), TestContext.Current.CancellationToken);
 
-            // leaveOpen：读取器不接管管道，关闭只由 probe 负责。
-            using var reader = new StreamReader(probe, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
-            using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-            readTimeout.CancelAfter(TimeSpan.FromSeconds(5)); // 服务器应关闭连接让读取收到 EOF；超时即失败
-            string? response;
+            // 服务器读完 64 字节就断开：Windows 上 201 字节的写入本身也可能先遇到 broken pipe，
+            // 因此把写入与读取放在同一兜底里——两种断开方式都等价于“不应答”。
+            string? response = null;
             try
             {
+                await probe.WriteAsync(Encoding.UTF8.GetBytes(new string('x', 200) + "\n"), TestContext.Current.CancellationToken);
+
+                // leaveOpen：读取器不接管管道，关闭只由 probe 负责。
+                using var reader = new StreamReader(probe, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+                using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+                readTimeout.CancelAfter(TimeSpan.FromSeconds(5)); // 服务器应关闭连接让读取收到 EOF；超时即失败
                 response = await reader.ReadLineAsync(readTimeout.Token);
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException)
             {
-                // 服务器带着未读完的超长行直接关闭连接（ECONNRESET）：同样是"不应答"，只是断开方式不同。
+                // 服务器带着未读完的超长行直接关闭连接（ECONNRESET / broken pipe）：同样是“不应答”。
                 response = null;
             }
 
