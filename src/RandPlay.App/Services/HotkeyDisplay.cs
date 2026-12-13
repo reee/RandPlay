@@ -16,6 +16,12 @@ internal static class HotkeyDisplay
 
     public static string Format(LocalizationService localization, HotkeyModifiers modifiers, string key)
     {
+        // 防御：未设置按键的调用方各自走 NotSet 分支；兜底返回空串，不产出尾随 "+"。
+        if (string.IsNullOrEmpty(key))
+        {
+            return string.Empty;
+        }
+
         List<string> parts = [];
         if ((modifiers & HotkeyModifiers.Control) != 0)
         {

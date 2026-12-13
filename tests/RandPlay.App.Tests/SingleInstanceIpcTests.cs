@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Text;
 using RandPlay.Core;
 using RandPlay.Platform.SingleInstance;
 using RandPlay.Tests;
@@ -136,14 +137,86 @@ public sealed class SingleInstanceIpcTests
         ForwardResult first = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromSeconds(10));
         Assert.Equal(ForwardResult.Forwarded, first);
 
-        // 先让第一条连接彻底收尾（服务器读到 EOF 后才关闭管道套接字）再发起第二条连接：
-        // 收尾窗口内的 connect 会被仍在监听的旧套接字立即完成，旧套接字关闭时带未读数据
-        // 触发 RST——那是与本项无关的既有收尾竞态（Forwarder 不捕 Wait 的 AggregateException），这里避开它。
-        Thread.Sleep(200);
-
         ForwardResult second = InstanceForwarder.Forward(pipeName, InstanceAction.OpenRandom, TimeSpan.FromSeconds(10));
         Assert.Equal(ForwardResult.Forwarded, second);
         Assert.Equal(2, calls);
+    }
+
+    // 服务器写完 ok 后立即关闭连接（不等对端 EOF），旧监听套接字不再留下收尾窗口：
+    // 连续转发应稳定成功，无需任何等待。
+    [Fact]
+    public void Forward_RepeatedHandshakes_AllForwarded()
+    {
+        string pipeName = UniquePipeName();
+        using NamedPipeInstanceServer server = new(pipeName);
+        int handled = 0;
+        server.ActionReceived += _ =>
+        {
+            handled++;
+            return Task.CompletedTask;
+        };
+        server.Start();
+
+        for (int i = 0; i < 20; i++)
+        {
+            ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromSeconds(10));
+            Assert.Equal(ForwardResult.Forwarded, result);
+        }
+
+        // ok 在处理器受理之后才写：每条 Forwarded 都意味着对应处理器已经跑过。
+        Assert.Equal(20, handled);
+    }
+
+    // 没有订阅者时服务器不得替界面线程假应答 ok（FR-9.4 的活性判定要求 ok 只代表界面侧受理）：
+    // 连接被直接关闭，转发方读到 EOF，按无应答处理。
+    [Fact]
+    public void Forward_NoSubscriber_NoAckUnresponsive()
+    {
+        string pipeName = UniquePipeName();
+        using NamedPipeInstanceServer server = new(pipeName);
+        // 故意不订阅 ActionReceived。
+        server.Start();
+
+        ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromMilliseconds(600));
+
+        Assert.Equal(ForwardResult.Unresponsive, result);
+    }
+
+    // 协议命令都是短行：绕过协议直连管道灌超长行，服务器按非法处理（不应答、关闭连接），
+    // 且监听继续，能处理之后的正常转发。
+    [Fact]
+    public async Task OverlongLine_NoAckAndListeningContinues()
+    {
+        string pipeName = UniquePipeName();
+        using NamedPipeInstanceServer server = new(pipeName);
+        server.ActionReceived += _ => Task.CompletedTask;
+        server.Start();
+
+        using (NamedPipeClientStream probe = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
+        {
+            await probe.ConnectAsync(5000, TestContext.Current.CancellationToken);
+            await probe.WriteAsync(Encoding.UTF8.GetBytes(new string('x', 200) + "\n"), TestContext.Current.CancellationToken);
+
+            // leaveOpen：读取器不接管管道，关闭只由 probe 负责。
+            using var reader = new StreamReader(probe, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+            using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            readTimeout.CancelAfter(TimeSpan.FromSeconds(5)); // 服务器应关闭连接让读取收到 EOF；超时即失败
+            string? response;
+            try
+            {
+                response = await reader.ReadLineAsync(readTimeout.Token);
+            }
+            catch (IOException)
+            {
+                // 服务器带着未读完的超长行直接关闭连接（ECONNRESET）：同样是"不应答"，只是断开方式不同。
+                response = null;
+            }
+
+            Assert.Null(response); // 不应答，直接断开
+        }
+
+        ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromSeconds(10));
+        Assert.Equal(ForwardResult.Forwarded, result);
     }
 
     [Fact]

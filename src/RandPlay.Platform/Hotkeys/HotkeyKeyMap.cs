@@ -96,8 +96,11 @@ public static class HotkeyKeyMap
             case "DOWN": virtualKey = 0x28; return true;
         }
 
-        // F1–F24：VK 0x70–0x87。
+        // F1–F24：VK 0x70–0x87。只接受规范名称（§6.3）：F 后 1–2 位十进制、首位非 0，
+        // F07、F007 这类非规范写法不接受。
         if ((first == 'F' || first == 'f')
+            && key.Length is 2 or 3
+            && key[1] != '0'
             && int.TryParse(key.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out int number)
             && number is >= 1 and <= 24)
         {
@@ -109,13 +112,16 @@ public static class HotkeyKeyMap
     }
 
     /// <summary>
-    /// 注册决策：快捷键已设置（按键名称非空且可映射）时给出虚拟键码与完整的 <c>MOD_*</c> 掩码，
-    /// 并自动带上 <c>MOD_NOREPEAT</c>（FR-8.11）。禁用与否不在此判断——那是调用方的状态机职责。
+    /// 注册决策：快捷键已设置（按键名称非空且可映射）且带至少一个修饰键时给出虚拟键码与完整的
+    /// <c>MOD_*</c> 掩码，并自动带上 <c>MOD_NOREPEAT</c>（FR-8.11）。无修饰键的裸键一律拒绝
+    /// （FR-8.1：全局热键必须带修饰键）。禁用与否不在此判断——那是调用方的状态机职责。
     /// </summary>
     public static bool TryResolve(HotkeySettings hotkey, out ushort virtualKey, out uint modifierMask)
     {
         modifierMask = 0;
-        if (!TryGetVirtualKey(hotkey.Key, out virtualKey))
+        virtualKey = 0;
+        // 上游录制侧已有校验，这里把契约收紧在最后一道关口：裸键不得进入注册。
+        if (hotkey.Modifiers == HotkeyModifiers.None || !TryGetVirtualKey(hotkey.Key, out virtualKey))
         {
             return false;
         }

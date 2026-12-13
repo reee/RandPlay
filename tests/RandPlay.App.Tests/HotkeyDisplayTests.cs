@@ -65,6 +65,16 @@ public sealed class HotkeyDisplayTests
     }
 
     [Fact]
+    public void Format_EmptyKey_ReturnsEmpty()
+    {
+        // 未设置按键时不得产出带尾随 "+" 的半成品（调用方本应走 NotSet 分支，这里是兜底）。
+        LocalizationService localization = LocalizationService.Instance;
+
+        Assert.Equal(string.Empty, HotkeyDisplay.Format(localization, HotkeyModifiers.Control, ""));
+        Assert.Equal(string.Empty, HotkeyDisplay.Format(localization, HotkeyModifiers.None, ""));
+    }
+
+    [Fact]
     public void Format_LettersAndFunctionKeysUseTheCanonicalName()
     {
         LocalizationService localization = LocalizationService.Instance;

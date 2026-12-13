@@ -87,7 +87,7 @@
 |---|---|---|---|
 | E01 | `README.md`、`HOW_TO_USE.txt` | 宣称"可即时切换语言"，实际不生效 | 阶段 5 重写文档 |
 | E02 | `AGENTS.md:124` | 引用不存在的 `agent_docs/win32-cn.md` | 阶段 5 重写 |
-| E03 | `legacy/resources/strings/*.rc` | 51 条字符串中 13 条未被引用 | 不适用（v2 文案表以单测保证无死键） |
+| E03 | `legacy/resources/strings/*.rc` | 51 条字符串中 13 条未被引用 | 不适用（v2 有"规格附录 B→locale 正向逐字比对"与"代码/XAML 引用的键必须存在"测试；反向"locale 无死键"由 `SpecStringTableTests` 的键集合相等断言保证，已失去引用的 `Main.Folder` 随之删除） |
 | E04 | `legacy/scripts/README.md:96` | 列出的脚本函数多数不存在 | 随 `legacy/` 删除 |
 | E05 | 三个 `.rc`、`CMakeLists.txt`、`functions.bat` | 版本号硬编码于 5 处 | 修复（单一版本来源） |
 | E06 | `legacy/scripts/dev.bat` | LF 行尾，`cmd` 定位标签可能出错（推断） | 不适用 |

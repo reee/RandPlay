@@ -515,6 +515,80 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Equal("R", reloaded.Current.Hotkey.Key);
     }
 
+    // FR-6.3（规格对 DR-4 的澄清）：保存失败后内存暂用新值；此后取消对话框必须把文件夹、类型、
+    // 扩展名、语言与快捷键全部恢复到打开对话框前的值，语言事件也要生效，磁盘上仍是旧值。
+    [Fact]
+    public void Cancel_AfterAFailedSave_RestoresEverySetting()
+    {
+        if (!DirectoryPermissions.IsSupported)
+        {
+            return;
+        }
+
+        LocalizationService localization = LocalizationService.Instance;
+        string original = localization.CurrentLanguage;
+        try
+        {
+            localization.ChangeLanguage(LanguageIds.DefaultCode);
+            string originalFolder = _directory.CreateFolder("videos");
+            SettingsService settings = CreateSettings(new AppSettings
+            {
+                Directory = originalFolder,
+                FileTypeId = FileTypeId.Custom,
+                CustomExtensions = "mp4",
+                Language = LanguageId.English,
+            });
+            (SettingsViewModel viewModel, HotkeyService hotkey, FakeHotkeyHandler handler) = CreateWithHotkey(settings);
+            // 启动路径那样先注册默认组合（Ctrl+Shift+R）。
+            hotkey.TryApply(settings.Current.Hotkey);
+            Assert.Equal("R", handler.RegisteredKey);
+
+            string newFolder = _directory.CreateFolder("photos");
+            int applied = 0;
+            viewModel.Applied += (_, _) => applied++;
+            viewModel.FolderInput = newFolder;
+            viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Video);
+            viewModel.CustomExtensionsInput = "mkv";
+            viewModel.SelectedLanguage = viewModel.Languages[2];
+            viewModel.CompleteRecording(HotkeyModifiers.Control | HotkeyModifiers.Shift, "J");
+            using IDisposable unlock = DirectoryPermissions.DenyCreatingFiles(_directory.Root);
+
+            viewModel.ApplyCommand.Execute(null);
+
+            // 保存失败：对话框保持打开，内存里已是新值。
+            Assert.Equal(0, applied);
+            Assert.True(viewModel.HasError);
+            Assert.Equal(newFolder, settings.Current.Directory);
+            Assert.Equal(LanguageId.ChineseSimplified.ToCode(), localization.CurrentLanguage);
+
+            int languageChangesDuringCancel = 0;
+            localization.LanguageChanged += (_, _) => languageChangesDuringCancel++;
+            viewModel.Cancel();
+
+            // 内存与注册都恢复到打开对话框前的值，语言事件随之生效。
+            Assert.Equal(originalFolder, settings.Current.Directory);
+            Assert.Equal(FileTypeId.Custom, settings.Current.FileTypeId);
+            Assert.Equal("mp4", settings.Current.CustomExtensions);
+            Assert.Equal(LanguageId.English, settings.Current.Language);
+            Assert.Equal("R", settings.Current.Hotkey.Key);
+            Assert.Equal("R", handler.RegisteredKey);
+            Assert.True(languageChangesDuringCancel >= 1);
+            Assert.Equal(LanguageId.English.ToCode(), localization.CurrentLanguage);
+
+            // 磁盘上一直是旧值。
+            var reloaded = new SettingsService(settings.FilePath);
+            reloaded.Load();
+            Assert.Equal(originalFolder, reloaded.Current.Directory);
+            Assert.Equal(FileTypeId.Custom, reloaded.Current.FileTypeId);
+            Assert.Equal("mp4", reloaded.Current.CustomExtensions);
+            Assert.Equal(LanguageId.English, reloaded.Current.Language);
+        }
+        finally
+        {
+            localization.ChangeLanguage(original);
+        }
+    }
+
     // FR-8.16：复制片段失败时不显示"已复制"，改由错误横幅给出原因（视图只在剪贴板写入失败后调用）。
     [Fact]
     public void CopySnippetFailure_ReportsTheReasonInTheErrorBanner()

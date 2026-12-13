@@ -155,13 +155,15 @@ public partial class SettingsWindow : Window
         return modifiers;
     }
 
-    // UI-6：取消（点击或 Esc）丢掉草稿并关闭对话框。
+    // UI-6：取消（点击或 Esc）关闭对话框；丢掉草稿统一在 OnClosed 里做（Cancel 幂等，不必在此重复）。
     private void OnCancelClick(object? sender, RoutedEventArgs e)
         => Close();
 
     protected override void OnClosed(EventArgs e)
     {
-        // 取消或关闭都只是丢掉草稿；选项不再需要跟着语言变化，解除订阅。
+        // 取消或关闭都只是丢掉草稿；若此前保存失败过，先把设置恢复成打开前的样子（FR-6.3）。
+        // “确定”成功时标志已清零，这里不会回滚。之后选项不再需要跟着语言变化，解除订阅。
+        _viewModel.Cancel();
         _viewModel.Dispose();
         base.OnClosed(e);
     }

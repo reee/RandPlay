@@ -114,6 +114,95 @@ public sealed class FileScannerTests : IDisposable
             () => FileScanner.Scan(Request(), new ScanProgress(), cancellation.Token));
     }
 
+    // 扫描中途取消：确认扫描已经开始报告进度后再发出取消请求，此时还剩大量目录没弹出，
+    // 取消必定在途中被响应，而不是在第一次检查时立即响应。
+    [Fact]
+    public async Task Scan_CancelledMidScan_Throws()
+    {
+        _directory.CreateFile("top.mp4");
+        for (int i = 0; i < 5000; i++)
+        {
+            _directory.CreateFolder($"sub{i:D4}");
+        }
+
+        var progress = new ScanProgress();
+        var cancellation = new CancellationTokenSource();
+        Task<ScanResult> scan = Task.Run(
+            () => FileScanner.Scan(Request(), progress, cancellation.Token),
+            TestContext.Current.CancellationToken);
+
+        while (progress.FilesFound == 0 && !scan.IsCompleted)
+        {
+            Thread.Sleep(0);
+        }
+
+        if (!scan.IsCompleted)
+        {
+            cancellation.Cancel();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan);
+    }
+
+    // 扫描途中文件与目录被删除：不中断，扫描正常结束；结果里可能含也可能不含被删的条目，
+    // 但只可能包含创建过的那些名字。
+    [Fact]
+    public async Task Scan_WhenFilesAndFoldersAreDeletedDuringScan_DoesNotThrow()
+    {
+        var created = new List<string>();
+        for (int i = 0; i < 300; i++)
+        {
+            created.Add(_directory.CreateFile($"sub{i:D3}/file.mp4"));
+        }
+
+        string[] topFolders = Directory.GetDirectories(_directory.Root);
+        Task<ScanResult> scan = Task.Run(
+            () => FileScanner.Scan(Request(), new ScanProgress(), CancellationToken.None),
+            TestContext.Current.CancellationToken);
+
+        // 边扫边删：一部分条目在枚举前消失（走整目录跳过），一部分在枚举后、弹出前消失。
+        foreach (string path in created)
+        {
+            File.Delete(path);
+        }
+
+        foreach (string path in topFolders)
+        {
+            Directory.Delete(path);
+        }
+
+        ScanResult result = await scan;
+
+        var allowed = new HashSet<string>(
+            created.Select(path => Path.GetRelativePath(_directory.Root, path).Replace(Path.DirectorySeparatorChar, '/')),
+            StringComparer.Ordinal);
+        Assert.All(result.Files, file => Assert.Contains(file, allowed));
+    }
+
+    // 去重与大小写：同一相对路径只出现一次。目录符号链接指向被扫描目录本身也不产生重复条目
+    //（重解析点不进入）；大小写变体在敏感的系统上是两个文件，在不敏感的系统上合并为一个，都只出现一次。
+    [Fact]
+    public void Scan_NeverListsTheSameRelativePathTwice()
+    {
+        string lower = _directory.CreateFile("a.mp4");
+        _directory.CreateFile("A.mp4");
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(_directory.Root, "self"), _directory.Root);
+            File.CreateSymbolicLink(Path.Combine(_directory.Root, "alias.mp4"), lower);
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException or Win32Exception)
+        {
+            // 没有创建符号链接的权限：只断言大小写与去重仍然成立。
+        }
+
+        ScanResult result = Scan();
+
+        Assert.Equal(result.Files.Count, result.Files.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains(result.Files, file => file.Equals("a.mp4", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(result.Files, file => file.StartsWith("self/", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Scan_ReportsHowManyFilesWereFound()
     {

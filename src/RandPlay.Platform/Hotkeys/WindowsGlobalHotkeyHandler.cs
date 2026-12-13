@@ -70,14 +70,16 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
             }
 
             // 同一 hWnd + id 的旧热键不会自动替换，必须先显式注销再注册。
+            // _hwnd 可能同时被消息线程清零，统一读进局部变量再投递。
+            IntPtr hwnd = Volatile.Read(ref _hwnd);
             if (_hasRegistration)
             {
-                SendRequest(WmAppUnregister, IntPtr.Zero, IntPtr.Zero);
+                SendRequest(hwnd, WmAppUnregister, IntPtr.Zero, IntPtr.Zero);
                 _hasRegistration = false;
             }
 
             // wParam = MOD_* 位（含 MOD_NOREPEAT，FR-8.11），lParam = 虚拟键码。
-            bool sent = SendRequest(WmAppRegister, (IntPtr)modifierMask, (IntPtr)(int)virtualKey);
+            bool sent = SendRequest(hwnd, WmAppRegister, (IntPtr)modifierMask, (IntPtr)(int)virtualKey);
             if (sent && _lastRegisterSucceeded)
             {
                 _hasRegistration = true;
@@ -94,9 +96,10 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
     {
         lock (_gate)
         {
-            if (_hasRegistration && _hwnd != IntPtr.Zero)
+            IntPtr hwnd = Volatile.Read(ref _hwnd);
+            if (_hasRegistration && hwnd != IntPtr.Zero)
             {
-                SendRequest(WmAppUnregister, IntPtr.Zero, IntPtr.Zero);
+                SendRequest(hwnd, WmAppUnregister, IntPtr.Zero, IntPtr.Zero);
             }
 
             _hasRegistration = false;
@@ -104,10 +107,10 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
     }
 
     // 同步投递到消息线程（SMTO_ABORTIFHUNG：目标线程停摆就放弃）。返回 false = 没送达 / 超时；
-    // 送达时 _last* 字段已由 WndProc 写好。
-    private bool SendRequest(uint message, IntPtr wParam, IntPtr lParam)
+    // 送达时 _last* 字段已由 WndProc 写好。hwnd 由调用方从 _hwnd 原子读出后传入。
+    private bool SendRequest(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam)
         => NativeMethods.SendMessageTimeout(
-            _hwnd, message, wParam, lParam,
+            hWnd, message, wParam, lParam,
             NativeMethods.SmtoAbortIfHung | NativeMethods.SmtoBlock,
             RequestTimeoutMs, out UIntPtr _) != IntPtr.Zero;
 
@@ -126,12 +129,13 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
                 return;
             }
 
-            if (_hwnd != IntPtr.Zero)
+            IntPtr hwnd = Volatile.Read(ref _hwnd);
+            if (hwnd != IntPtr.Zero)
             {
                 // 收尾必须在消息线程上做：注销热键 → DestroyWindow → PostQuitMessage，
                 // 消息循环退出后线程再注销窗口类。用 PostMessage 而非 SendMessage，
                 // 消息循环若已停摆也不会把退出流程卡死。
-                NativeMethods.PostMessage(_hwnd, WmAppShutdown, IntPtr.Zero, IntPtr.Zero);
+                NativeMethods.PostMessage(hwnd, WmAppShutdown, IntPtr.Zero, IntPtr.Zero);
             }
 
             // 后台线程；等不到就算了，进程退出时系统会注销本进程的全部热键。
@@ -144,8 +148,19 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
     {
         if (_thread is null)
         {
-            _thread = new Thread(RunMessageLoop) { IsBackground = true, Name = "RandPlay hotkey" };
-            _thread.Start();
+            var thread = new Thread(RunMessageLoop) { IsBackground = true, Name = "RandPlay hotkey" };
+            try
+            {
+                thread.Start();
+            }
+            catch (Exception)
+            {
+                // 系统给不起线程等资源失败：按注册失败处理，绝不升级为启动失败（FR-8.8）。
+                // 不记下死线程，下次调用还能重试。
+                return false;
+            }
+
+            _thread = thread;
 
             // 握手：窗口创建（或失败）后线程置位标志。这一步通常在亚毫秒内完成，
             // 用自旋等待而不是需要释放的同步对象，退出路径上也不会碰到已释放异常。
@@ -157,7 +172,7 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
         }
 
         // 窗口创建失败过就一直是 0：注册只会继续报告失败，不再重开线程。
-        return _threadStarted && _hwnd != IntPtr.Zero;
+        return _threadStarted && Volatile.Read(ref _hwnd) != IntPtr.Zero;
     }
 
     private void RunMessageLoop()
@@ -199,8 +214,9 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
         }
 
         // WmAppShutdown 处理器已注销热键并销毁窗口；类也归创建它的线程注销。
+        // 清零走 Interlocked，与 _gate 一侧的 Volatile.Read 配对，读侧不会看到半更新句柄。
         NativeMethods.UnregisterClass(ClassName, hInstance);
-        _hwnd = IntPtr.Zero;
+        Interlocked.Exchange(ref _hwnd, IntPtr.Zero);
     }
 
     private IntPtr WndProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam)

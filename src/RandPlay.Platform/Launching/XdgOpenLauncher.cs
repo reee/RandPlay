@@ -1,5 +1,5 @@
-using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 
 namespace RandPlay.Platform.Launching;
 
@@ -14,10 +14,6 @@ internal sealed class XdgOpenLauncher : ILauncher
     private const string FileManagerService = "org.freedesktop.FileManager1";
     private const string FileManagerPath = "/org/freedesktop/FileManager1";
     private const string FileManagerInterface = "org.freedesktop.FileManager1";
-
-    // Win32 错误码 2、3：找不到要执行的程序。
-    private const int ErrorFileNotFound = 2;
-    private const int ErrorPathNotFound = 3;
 
     // xdg-open 找不到处理程序时会很快以非零码退出；它也可能阻塞到被启动的程序退出，所以只等这么久。
     private static readonly TimeSpan QuickExitWindow = TimeSpan.FromSeconds(2);
@@ -40,13 +36,10 @@ internal sealed class XdgOpenLauncher : ILauncher
         };
         startInfo.ArgumentList.Add(path);
 
-        return ProcessLauncher.Start(startInfo, ClassifyException, QuickExitWindow);
+        // Linux 上启动失败（含 xdg-open 本身缺失的 Win32 错误码 2、3）一律按未知错误上报：
+        // NoAssociation 是 Windows 专用文案，Linux 下会把"启动器缺失"误导成"没有关联程序"。
+        return ProcessLauncher.Start(startInfo, _ => LaunchFailure.Unknown, QuickExitWindow);
     }
-
-    private static LaunchFailure ClassifyException(Win32Exception exception)
-        => exception.NativeErrorCode is ErrorFileNotFound or ErrorPathNotFound
-            ? LaunchFailure.NoAssociation
-            : LaunchFailure.Unknown;
 
     /// <summary>
     /// 打开文件所在目录并尽量选中文件（功能规格 §5.10、FR-10.2）：优先调用文件管理器的
@@ -80,7 +73,7 @@ internal sealed class XdgOpenLauncher : ILauncher
         };
         startInfo.ArgumentList.Add(folder);
 
-        return ProcessLauncher.Start(startInfo, ClassifyException, QuickExitWindow);
+        return ProcessLauncher.Start(startInfo, _ => LaunchFailure.Unknown, QuickExitWindow);
     }
 
     private static LaunchResult ShowInFileManager(string path)
@@ -88,10 +81,9 @@ internal sealed class XdgOpenLauncher : ILauncher
         string itemUri;
         try
         {
-            // FileManager1 接受的是 file:// URI，路径里的空格与特殊字符要按 URI 规则转义。
-            itemUri = new Uri(Path.GetFullPath(path)).AbsoluteUri;
+            itemUri = ToFileUri(path);
         }
-        catch (UriFormatException exception)
+        catch (Exception exception) when (exception is ArgumentException or IOException)
         {
             return LaunchResult.Fail(LaunchFailure.Unknown, exception.Message);
         }
@@ -117,5 +109,22 @@ internal sealed class XdgOpenLauncher : ILauncher
         startInfo.ArgumentList.Add(string.Empty);
 
         return ProcessLauncher.Start(startInfo, _ => LaunchFailure.Unknown, ShowItemsWindow);
+    }
+
+    /// <summary>
+    /// 把路径转成 FileManager1 需要的 file:// URI。不能用 <c>new Uri(path)</c>：它会把
+    /// <c>#</c>、<c>?</c> 当成 fragment/query，把 <c>%</c> 当成转义起点。这里按路径段逐段
+    /// <c>Uri.EscapeDataString</c> 再拼接，空格、<c>#</c>、<c>?</c>、<c>%</c> 与非 ASCII 都正确转义。
+    /// internal 供单元测试直接断言转义结果。
+    /// </summary>
+    internal static string ToFileUri(string path)
+    {
+        var builder = new StringBuilder("file://");
+        foreach (string segment in Path.GetFullPath(path).Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            builder.Append('/').Append(Uri.EscapeDataString(segment));
+        }
+
+        return builder.ToString();
     }
 }

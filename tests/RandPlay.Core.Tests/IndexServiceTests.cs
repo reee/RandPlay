@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using RandPlay.Core.Indexing;
 using RandPlay.Tests;
@@ -80,6 +81,7 @@ public sealed class IndexServiceTests : IDisposable
             ("路径用反斜杠写出 .. 段", Document("1", directory, """["..\\b.mp4"]""")),
             ("路径含空字符", Document("1", directory, """["a\u0000b.mp4"]""")),
             ("路径为 null", Document("1", directory, """[null]""")),
+            ("路径是 UNC 风格服务器路径", Document("1", directory, """["//server/share/x.mp4"]""")),
         ];
 
         foreach ((string description, string json) in invalid)
@@ -100,6 +102,69 @@ public sealed class IndexServiceTests : IDisposable
 
         File.WriteAllText(IndexPath, "not json");
         Assert.Throws<InvalidDataException>(() => IndexCodec.Read(IndexPath));
+    }
+
+    // Windows 的 rooted 条目（驱动器绝对/相对路径）只在 Windows 的路径语义下非法；
+    // 在 Linux 上它们是普通相对文件名，同一份内容应正常解析。
+    [Theory]
+    [InlineData(@"C:\evil.mp4")]
+    [InlineData("C:/evil.mp4")]
+    [InlineData("C:evil.mp4")]
+    public void Read_WindowsRootedPaths_InvalidOnWindows_ReadAsPlainNamesElsewhere(string file)
+    {
+        File.WriteAllText(IndexPath, Document("1", Json(_directory.CreateFolder("videos")), JsonSerializer.Serialize(new[] { file })));
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Throws<InvalidDataException>(() => IndexCodec.Read(IndexPath));
+            return;
+        }
+
+        FileIndex index = IndexCodec.Read(IndexPath)
+            ?? throw new InvalidOperationException("The index was not read.");
+        Assert.Equal(new[] { file }, index.Files);
+    }
+
+    // 含冒号不是按内容一律非法：ab:c.mp4 在两个平台的语义里都是普通文件名（Validate 不碰文件系统，
+    // Windows 上造不出这种文件也不影响模型层的往返）。
+    [Fact]
+    public void Read_ColonInFileName_SurvivesParsingOnEveryPlatform()
+    {
+        File.WriteAllText(IndexPath, Document("1", Json(_directory.CreateFolder("videos")), """["ab:c.mp4"]"""));
+
+        FileIndex index = IndexCodec.Read(IndexPath)
+            ?? throw new InvalidOperationException("The index was not read.");
+        Assert.Equal(new[] { "ab:c.mp4" }, index.Files);
+    }
+
+    // 单字母 + 冒号在 Linux 上是合法文件名，必须能通过校验；在 Windows 上它是驱动器相对路径，非法。
+    [Fact]
+    public void Read_SingleLetterColonFileName_ValidOnLinux_InvalidOnWindows()
+    {
+        File.WriteAllText(IndexPath, Document("1", Json(_directory.CreateFolder("videos")), """["a:b.mp4"]"""));
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Throws<InvalidDataException>(() => IndexCodec.Read(IndexPath));
+            return;
+        }
+
+        FileIndex index = IndexCodec.Read(IndexPath)
+            ?? throw new InvalidOperationException("The index was not read.");
+        Assert.Equal(new[] { "a:b.mp4" }, index.Files);
+    }
+
+    // DR-6：超过大小上限的文件按已损坏处理。用注入的小上限验证边界，不必真的写 256 MB。
+    [Fact]
+    public void Read_AboveSizeLimit_ThrowsInvalidData_ButWithinLimitSucceeds()
+    {
+        const int limit = 1024;
+
+        File.WriteAllText(IndexPath, new string('x', limit + 1));
+        Assert.Throws<InvalidDataException>(() => IndexCodec.Read(IndexPath, limit));
+
+        File.WriteAllText(IndexPath, Document("1", Json(_directory.CreateFolder("videos")), """["a.mp4"]"""));
+        Assert.NotNull(IndexCodec.Read(IndexPath, limit));
     }
 
     // 保存
@@ -217,6 +282,68 @@ public sealed class IndexServiceTests : IDisposable
         var service = new IndexService(IndexPath);
 
         Assert.Equal(IndexState.None, service.GetState(_directory.CreateFolder("videos"), [".mp4"]));
+    }
+
+    // "已损坏"状态自愈：磁盘上的损坏文件被删掉后，状态回到"无索引"。
+    [Fact]
+    public void GetState_AfterCorruptFileIsDeleted_IsNone()
+    {
+        File.WriteAllText(IndexPath, "{ this is not json");
+        var service = new IndexService(IndexPath);
+        Assert.Equal(IndexLoadResult.Corrupt, service.Load());
+
+        string folder = _directory.CreateFolder("videos");
+        Assert.Equal(IndexState.Corrupt, service.GetState(folder, [".mp4"]));
+
+        File.Delete(IndexPath);
+
+        Assert.Equal(IndexState.None, service.GetState(folder, [".mp4"]));
+    }
+
+    // 线程安全冒烟测试：并发 Load/GetState/Current/PickExistingFile 与单线程 Save 不应产生任何异常。
+    [Fact]
+    public async Task Concurrent_Calls_DoNotThrow()
+    {
+        string folder = _directory.CreateFolder("videos");
+        _directory.CreateFile("videos/a.mp4");
+        var service = new IndexService(IndexPath);
+        FileIndex indexA = FileIndex.Create(folder, [".mp4"], ["a.mp4"]);
+        FileIndex indexB = FileIndex.Create(folder, [".mp4"], ["a.mp4", "gone.mp4"]);
+        service.Save(indexA);
+
+        var failures = new ConcurrentQueue<Exception>();
+        Task[] readers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            try
+            {
+                for (int round = 0; round < 200; round++)
+                {
+                    Assert.NotEqual(IndexLoadResult.Corrupt, service.Load());
+                    Assert.NotEqual(IndexState.None, service.GetState(folder, [".mp4"]));
+                    Assert.NotNull(service.Current);
+                    service.PickExistingFile();
+                }
+            }
+            catch (Exception exception)
+            {
+                failures.Enqueue(exception);
+            }
+        }, TestContext.Current.CancellationToken)).ToArray();
+
+        try
+        {
+            for (int round = 0; round < 200; round++)
+            {
+                service.Save(round % 2 == 0 ? indexA : indexB);
+            }
+        }
+        catch (Exception exception)
+        {
+            failures.Enqueue(exception);
+        }
+
+        await Task.WhenAll(readers);
+        Assert.Empty(failures);
     }
 
     // 抽取（FR-4.4）

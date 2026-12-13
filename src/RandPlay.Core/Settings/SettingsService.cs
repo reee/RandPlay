@@ -9,7 +9,7 @@ public enum SettingsLoadOutcome
     /// <summary>文件不存在或无法读取，使用了默认值。</summary>
     Defaults,
 
-    /// <summary>文件不是合法的 JSON，已改名为 <c>.bad</c> 并使用了默认值。</summary>
+    /// <summary>文件无法解析（不是合法的 JSON，或超过大小上限），已改名为 <c>.bad</c> 并使用了默认值。</summary>
     CorruptFileQuarantined,
 
     /// <summary>文件已读取（个别非法字段可能已回退默认值）。</summary>
@@ -23,6 +23,9 @@ public enum SettingsLoadOutcome
 public sealed class SettingsService
 {
     private const string QuarantineSuffix = ".bad";
+
+    // 与 index.json 的 DR-6 对齐：超过这个大小的 settings.json 视为"无法解析"，防止畸形超大文件拖慢冷启动（NFR-1）。
+    private const long MaximumFileSize = 1024 * 1024;
 
     private readonly object _gate = new();
     private readonly string _filePath;
@@ -54,6 +57,14 @@ public sealed class SettingsService
         string json;
         try
         {
+            // 与 index 的 DR-6 对齐：超过大小上限的文件按"无法解析"处理（隔离为 .bad 并用默认值），
+            // 不读内容，避免畸形超大文件阻塞启动。
+            if (new FileInfo(_filePath).Length > MaximumFileSize)
+            {
+                Quarantine();
+                return SetCurrent(AppSettings.CreateDefault(), SettingsLoadOutcome.CorruptFileQuarantined);
+            }
+
             json = File.ReadAllText(_filePath);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
@@ -87,13 +98,15 @@ public sealed class SettingsService
     public Exception? Update(Func<AppSettings, AppSettings> mutate)
     {
         Exception? saveError;
+        AppSettings updated;
         lock (_gate)
         {
-            _current = mutate(_current);
+            _current = updated = mutate(_current);
             saveError = TrySave(_current);
         }
 
-        Changed?.Invoke(this, Current);
+        // 事件参数用锁内取下的快照：并发 Update 时不能取到别次修改的结果。
+        Changed?.Invoke(this, updated);
         return saveError;
     }
 

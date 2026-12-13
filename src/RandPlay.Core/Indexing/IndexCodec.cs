@@ -31,14 +31,17 @@ public static class IndexCodec
     /// 读取并校验索引文件。文件不存在时返回 <c>null</c>；
     /// 文件无法解析或内容不合法时抛出 <see cref="InvalidDataException"/>。
     /// </summary>
-    public static FileIndex? Read(string path)
+    public static FileIndex? Read(string path) => Read(path, MaximumFileSize);
+
+    // 允许注入大小上限：测试用小上限覆盖 DR-6，不必真写 256 MB 的文件。
+    internal static FileIndex? Read(string path, long maximumFileSize)
     {
         if (!File.Exists(path))
         {
             return null;
         }
 
-        if (new FileInfo(path).Length > MaximumFileSize)
+        if (new FileInfo(path).Length > maximumFileSize)
         {
             throw new InvalidDataException("The index file is too large.");
         }
@@ -82,12 +85,15 @@ public static class IndexCodec
             files);
     }
 
-    // 空、以分隔符开头、含 .. 段或含空字符。两种分隔符都算，否则 ..\x 这类条目在 Windows 上会逃出索引的文件夹。
+    // 空、以分隔符开头、含 .. 段、含空字符，或按本平台路径语义已 rooted。rooted 检查在 Windows 上拒绝
+    // C:\x、C:/x、C:x 与 a:b.mp4（驱动器相对路径）；在 Linux 上只拒绝前导 /，带冒号的普通文件名放行。
+    // 两种分隔符都算，否则 ..\x 这类条目在 Windows 上会逃出索引的文件夹。
     private static bool IsInvalidPath(string? relativePath)
         => string.IsNullOrEmpty(relativePath)
             || relativePath[0] == '/'
             || relativePath[0] == '\\'
             || relativePath.Contains('\0')
+            || Path.IsPathRooted(relativePath)
             || relativePath.Split(Separators, StringSplitOptions.None).Contains("..");
 
     private static IReadOnlyList<string> NormalizeExtensions(IReadOnlyList<string>? extensions)

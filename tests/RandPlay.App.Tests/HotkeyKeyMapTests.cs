@@ -54,6 +54,10 @@ public static class HotkeyKeyMapTests
     [InlineData("F0")]
     [InlineData("F25")]
     [InlineData("F99")]
+    // F 键只接受规范写法（§6.3）：F + 1~2 位、首位非 0
+    [InlineData("F07")]
+    [InlineData("F007")]
+    [InlineData("F-1")]
     // 修饰键本身不能作普通键（FR-8.1）
     [InlineData("Control")]
     [InlineData("Shift")]
@@ -90,4 +94,14 @@ public static class HotkeyKeyMapTests
         Assert.False(HotkeyKeyMap.TryResolve(new HotkeySettings { Key = "" }, out _, out _));
         Assert.False(HotkeyKeyMap.TryResolve(new HotkeySettings { Key = "Control" }, out _, out _));
     }
+
+    // FR-8.1：全局热键必须带修饰键，空修饰键在契约层被拒绝（上游已校验，这里兜底）。
+    [Theory]
+    [InlineData(HotkeyModifiers.None, false)]
+    [InlineData(HotkeyModifiers.Control, true)]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Shift | HotkeyModifiers.Win, true)]
+    public static void TryResolve_RequiresAtLeastOneModifier(HotkeyModifiers modifiers, bool expected)
+        => Assert.Equal(
+            expected,
+            HotkeyKeyMap.TryResolve(new HotkeySettings { Key = "R", Modifiers = modifiers }, out _, out _));
 }

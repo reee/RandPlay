@@ -23,7 +23,9 @@ all implemented.
 - Open a random indexed file with the system default application
 - Global shortcut: an in-app hotkey on Windows; on Linux bind `randplay --open-random` to a key in
   your desktop environment
-- Single instance: a second launch activates the running window instead of opening another one
+- Single instance: a second launch forwards its action to the running instance instead of opening
+  another window; Windows and plain X11 sessions try to bring the window to the foreground, while
+  Wayland sessions request no activation or mapping and only the action runs (FR-4.7)
 - Recently opened list (newest first, capped at 100) with *Open file*, *Open containing folder*
   and *Remove from list*
 - *Open containing folder* selects the file in Explorer on Windows and asks the Linux file
@@ -124,7 +126,8 @@ Linux 通过绑定 `randplay --open-random`）、单实例与命令转发、Arch
 - 建立、重建与取消索引，扫描在后台进行
 - 用系统默认程序随机打开索引中的文件
 - 全局快捷键：Windows 应用内快捷键；Linux 由你在桌面环境中绑定 `randplay --open-random`
-- 单实例：重复启动不再新开窗口，而是激活已有窗口
+- 单实例：重复启动不再新开窗口，而是把动作转发给运行中的实例；Windows 与纯 X11 桌面尝试把已有
+  窗口带到前台，Wayland 会话不请求激活/映射，只执行动作（FR-4.7）
 - 最近打开列表（最新在前，上限 100 项）：打开文件、打开所在文件夹、从列表移除
 - 打开所在文件夹：Windows 在资源管理器中选中文件；Linux 通过
   `org.freedesktop.FileManager1.ShowItems` 请求文件管理器，失败时回退为打开文件夹

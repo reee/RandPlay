@@ -65,6 +65,8 @@ public partial class App : Application
             // FR-9.2：第二个进程转来动作时，按 FR-4.7 处理主窗口并执行动作。
             // FR-9.4：ok 只有在界面线程真正受理动作后才回——返回的 Task 等 Post 排入界面线程队列、
             // 回调执行完才完成；界面线程挂死排不到队列时不回应答，转发方按超时判无应答。
+            // 先接上处理器、主窗口确认就绪后才开始监听：启动失败（主窗口是失败窗口）时不监听，
+            // 让转发方按超时判无应答，好过应答 ok 却把动作丢弃。
             if (SingleInstanceHost.Server is { } server)
             {
                 server.ActionReceived += action =>
@@ -95,6 +97,11 @@ public partial class App : Application
 
                     return accepted.Task;
                 };
+
+                if (desktop.MainWindow is MainWindow)
+                {
+                    server.Start();
+                }
             }
         }
 
@@ -114,7 +121,7 @@ public partial class App : Application
         if (action == InstanceAction.OpenRandom)
         {
             // FR-4.6：命令行转发属于后台触发，失败只显示状态栏，不弹模态框。
-            _ = window.ViewModel.OpenRandomFromBackgroundAsync();
+            window.ViewModel.OpenRandomFromBackgroundAsync().Observe();
         }
     }
 
@@ -129,7 +136,7 @@ public partial class App : Application
 
         TryBringMainWindowToFront(window, TriggerSource.Hotkey);
 
-        _ = window.ViewModel.OpenRandomFromBackgroundAsync();
+        window.ViewModel.OpenRandomFromBackgroundAsync().Observe();
     }
 
     // FR-4.7 的前台处理，按会话口径：Windows 与纯 X11 会话尝试把主窗口带到前台；Wayland 会话

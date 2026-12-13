@@ -4,6 +4,7 @@ using RandPlay.App.Localization;
 using RandPlay.App.Services;
 using RandPlay.Core;
 using RandPlay.Core.Settings;
+using RandPlay.Platform;
 
 namespace RandPlay.App.ViewModels;
 
@@ -19,6 +20,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly LocalizationService _localization;
     private readonly IFilePickers _pickers;
     private readonly HotkeyService _hotkey;
+
+    // 打开对话框时的设置快照（不可变记录）。确定时保存失败会让内存暂用新值（DR-4），
+    // 此后取消/关闭对话框要恢复这份快照（FR-6.3，规格对 DR-4 的澄清）。
+    private readonly AppSettings _originalSettings;
+
+    // 最近一次“确定”是否以保存失败结束：为真时 Cancel() 需要回滚。
+    private bool _needsRollback;
 
     // 快捷键草稿：只在 Windows 上编辑；其它平台保持与已保存值一致，确定时不会触发重注册。
     private HotkeyModifiers _draftModifiers;
@@ -77,6 +85,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         // 一律通过生成的属性赋值，不直接写后备字段（MVVMTK0034）。
         AppSettings current = settings.Current;
+        _originalSettings = current;
         FolderInput = current.Directory;
         SelectedFileType = FileTypes.FirstOrDefault(option => option.Id == current.FileTypeId) ?? FileTypes[0];
         CustomExtensionsInput = current.CustomExtensions;
@@ -231,6 +240,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _localization.ApplySetting(_settings.Current.Language);
         if (saveError is not null)
         {
+            // 此后取消/关闭对话框要恢复打开前的设置（FR-6.3，规格对 DR-4 的澄清）。
+            _needsRollback = true;
+
             // 文件里仍是旧值：把已成功的注册回滚到保存前的快捷键，避免注册态与持久化分叉。
             // 回滚基准用注册前的快照，Update 失败时内存里的 currentHotkey 已被换成草稿。
             if (hotkeyReapplied)
@@ -242,13 +254,35 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // 已保存：内存与磁盘一致，关闭对话框不再回滚。
+        _needsRollback = false;
         Applied?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// 取消 / 关闭对话框（FR-6.3）：若此前“确定”以保存失败结束——内存已暂用新值而磁盘仍是旧值（DR-4）——
+    /// 把内存设置、界面语言与快捷键注册恢复到打开对话框前：回滚内存值并尽力写回；
+    /// 写回失败时磁盘仍是打开前的旧值，忽略即可。“确定”成功后的关闭不回滚（标志已清零）。
+    /// </summary>
+    public void Cancel()
+    {
+        if (!_needsRollback)
+        {
+            return;
+        }
+
+        _needsRollback = false;
+
+        // 回滚内存值并尽力写回；写回失败时磁盘仍是打开前的旧值，返回值忽略即可。
+        _settings.Update(_ => _originalSettings);
+        _hotkey.TryApply(_originalSettings.Hotkey);
+        _localization.ApplySetting(_originalSettings.Language);
     }
 
     // 全局快捷键草稿（功能规格 §5.8）
 
     /// <summary>Windows 上渲染可录制的快捷键组；其它平台渲染外部快捷键说明面板（§5.8.4）。</summary>
-    public bool IsWindows => OperatingSystem.IsWindows();
+    public bool IsWindows => PlatformInfo.IsWindows;
 
     partial void OnIsRecordingChanged(bool value)
         => OnPropertyChanged(nameof(HotkeyDisplayText));

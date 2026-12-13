@@ -5,4 +5,9 @@
     <AssemblyName>RandPlay.Core</AssemblyName>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+
+  <!-- 测试需要注入内部实现细节（如 IndexCodec 的大小上限重载）。 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RandPlay.Core.Tests" />
+  </ItemGroup>
 </Project>

@@ -55,8 +55,12 @@ dotnet publish $project `
     --output $publishDir `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:RestorePackagesWithLockFile=false `
+    -p:RestoreLockedMode=false `
+    "-p:NuGetLockFilePath=$env:TEMP\RandPlay-no-lock.json" `
     -p:DebugType=None `
-    -p:DebugSymbols=false
+    -p:DebugSymbols=false `
+    -p:ContinuousIntegrationBuild=true
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish 失败（退出码 $LASTEXITCODE）。"
 }

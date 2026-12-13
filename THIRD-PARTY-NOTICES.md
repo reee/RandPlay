@@ -14,7 +14,8 @@ RandPlay 自身以 MIT 许可证发布，全文见 [`LICENSE`](LICENSE)。本文
 | SkiaSharp 及其平台原生资产 | 3.119.4 | MIT |
 | HarfBuzzSharp 及其平台原生资产 | 8.3.1.3 | MIT |
 | MicroCom.Runtime | 0.11.7 | MIT |
-| Tmds.DBus.Protocol（Linux 文件管理器 D-Bus 调用） | 0.94.1 | MIT |
+| NWayland（`Avalonia.Wayland` 的传递依赖，随包发布） | 0.11.0 | MIT |
+| Tmds.DBus.Protocol（`Avalonia.FreeDesktop` 的桌面门户依赖；文件管理器调用实际走 `busctl`） | 0.94.1 | MIT |
 | Microsoft.Extensions.DependencyInjection.Abstractions | 8.0.0 | MIT |
 | Microsoft.Extensions.Logging.Abstractions | 8.0.0 | MIT |
 | Microsoft.IO.RecyclableMemoryStream | 3.0.1 | MIT |

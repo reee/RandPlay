@@ -4,7 +4,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
 using Avalonia.Threading;
 using RandPlay.App.Views;
-using RandPlay.Core;
 using RandPlay.Core.Diagnostics;
 using RandPlay.Platform;
 
@@ -38,15 +37,16 @@ internal static class UnhandledCrashHandler
     /// </summary>
     internal static Decision Decide(Exception? exception, CommandLineOptions? options)
     {
-        AppPaths paths = AppPathResolver.Resolve(options);
+        // 路径解析走 StartupFailure 的回退逻辑（解析不了退临时目录），钩子自身绝不因解析抛出。
+        string crashLogPath = StartupFailure.ResolveCrashLogPath(options);
         if (Interlocked.Exchange(ref FirstReport, 1) == 1)
         {
-            return new Decision(false, paths.CrashLogPath, string.Empty, string.Empty);
+            return new Decision(false, crashLogPath, string.Empty, string.Empty);
         }
 
         Exception failure = exception ?? new InvalidOperationException("未处理异常：运行时未提供异常对象。");
-        CrashLog.Append(paths.CrashLogPath, failure);
-        return new Decision(true, paths.CrashLogPath, StartupFailure.Title, StartupFailure.DescribeBody(paths, failure));
+        CrashLog.Append(crashLogPath, failure);
+        return new Decision(true, crashLogPath, StartupFailure.Title, StartupFailure.DescribeBody(crashLogPath, failure));
     }
 
     /// <summary>注册 AppDomain 兜底钩子：启动早期（Program.Main）、Avalonia 初始化之前调用。</summary>

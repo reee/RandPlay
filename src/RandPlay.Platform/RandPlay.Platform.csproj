@@ -9,4 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="..\RandPlay.Core\RandPlay.Core.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- 启动器 URI 转义等 internal 帮助方法需要被单元测试直接断言。 -->
+    <InternalsVisibleTo Include="RandPlay.App.Tests" />
+  </ItemGroup>
 </Project>

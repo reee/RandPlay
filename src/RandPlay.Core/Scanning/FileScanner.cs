@@ -106,6 +106,8 @@ public static class FileScanner
             catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
             {
                 // 扫描中途消失的目录直接忽略；其余打不开的目录跳过并计数。
+                // 注意 .NET 的目录枚举 API 不支持断点续举：目录读到一半某一条出错时，该目录剩余条目一并失去，
+                // 只能整目录跳过，不为单条目错误重构枚举结构。
                 if (exception is not DirectoryNotFoundException)
                 {
                     skippedDirectories++;

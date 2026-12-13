@@ -12,8 +12,15 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- NuGet 审计类警告只提示，不中断构建。 -->
+    <!-- NuGet 审计警告中低/中危漏洞只提示，不中断构建；高危（NU1903）与严重（NU1904）阻断构建。 -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902</WarningsNotAsErrors>
+
+    <!-- 提交 packages.lock.json，固定传递依赖，保证无 RID 构建/测试跨时间可复现。
+         lock 文件按单一 RID 记录，RID 发布（打包）无法共用；打包脚本通过
+         RestorePackagesWithLockFile=false + NuGetLockFilePath 绕过，沿用集中管理的精确版本。 -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- 与 lock 文件配套：依赖漂移时还原失败而不是静默改写。改依赖后需用 force-evaluate 选项重新生成。 -->
+    <RestoreLockedMode>true</RestoreLockedMode>
   </PropertyGroup>
 </Project>

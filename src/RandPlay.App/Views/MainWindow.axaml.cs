@@ -36,16 +36,17 @@ public partial class MainWindow : Window
     {
         base.OnOpened(e);
 
-        // 启动序列第 6 步：载入索引并判定状态（功能规格 §8.2）。
-        await ViewModel.InitializeAsync();
-
-        // 启动序列第 8 步：带 --open-random 启动且本进程就是运行中的实例时，
-        // 界面就绪后执行一次“打开随机文件”（功能规格 FR-9.5）。这是命令行后台触发，
-        // 失败只进状态栏（FR-4.6）。
+        // 启动序列第 8 步：带 --open-random 启动且本进程就是运行中的实例时，先把请求排队，
+        // 由 InitializeAsync 在索引载入后执行一次“打开随机文件”（功能规格 FR-9.5）。
+        // 必须在 InitializeAsync 之前排队：索引未载入时的后台触发只记标志，不打开。
+        // 这是命令行后台触发，失败只进状态栏（FR-4.6）。
         if (StartupOptions.Parsed?.OpenRandom ?? false)
         {
-            await ViewModel.OpenRandomFromBackgroundAsync();
+            ViewModel.QueueBackgroundOpen();
         }
+
+        // 启动序列第 6 步：载入索引并判定状态（功能规格 §8.2）。
+        await ViewModel.InitializeAsync();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -96,7 +97,10 @@ public partial class MainWindow : Window
         if (ItemFrom(e.Source) is { } item)
         {
             e.Handled = true;
-            _ = ViewModel.OpenRecentFileCommand.ExecuteAsync(item);
+            if (ViewModel.OpenRecentFileCommand.CanExecute(item))
+            {
+                ViewModel.OpenRecentFileCommand.ExecuteAsync(item).Observe();
+            }
         }
     }
 
@@ -105,7 +109,10 @@ public partial class MainWindow : Window
         if (ItemFrom(e.Source) is { } item)
         {
             e.Handled = true;
-            ViewModel.OpenContainingFolderCommand.Execute(item);
+            if (ViewModel.OpenContainingFolderCommand.CanExecute(item))
+            {
+                ViewModel.OpenContainingFolderCommand.ExecuteAsync(item).Observe();
+            }
         }
     }
 
@@ -116,7 +123,10 @@ public partial class MainWindow : Window
         {
             case Key.Return when item is not null:
                 e.Handled = true;
-                _ = ViewModel.OpenRecentFileCommand.ExecuteAsync(item);
+                if (ViewModel.OpenRecentFileCommand.CanExecute(item))
+                {
+                    ViewModel.OpenRecentFileCommand.ExecuteAsync(item).Observe();
+                }
                 break;
             case Key.Delete when item is not null:
                 e.Handled = true;

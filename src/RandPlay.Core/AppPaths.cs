@@ -66,10 +66,19 @@ public sealed class AppPaths
             return new AppPaths(data, data, DataLocationKind.Portable);
         }
 
-        string settingsDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), applicationName);
-        string indexDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), applicationName);
+        string applicationData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string localApplicationData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        // 特殊文件夹解析不到时返回空串，继续拼接会得到相对路径；宁可抛带清晰消息的异常
+        // （CLI 启动路径会捕获并报告），也不把数据写进来历不明的相对目录。无法注入 Environment，故无对应测试。
+        if (applicationData.Length == 0 || localApplicationData.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "Cannot resolve the system application-data folders. " +
+                "Run RandPlay in a normal user session, or point it at a folder with --data-dir.");
+        }
+
+        string settingsDirectory = Path.Combine(applicationData, applicationName);
+        string indexDirectory = Path.Combine(localApplicationData, applicationName);
         return new AppPaths(settingsDirectory, indexDirectory, DataLocationKind.Default);
     }
 }

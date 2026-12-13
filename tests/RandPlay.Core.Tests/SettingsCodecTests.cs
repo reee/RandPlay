@@ -55,7 +55,10 @@ public sealed class SettingsCodecTests
     {
         AppSettings settings = SettingsCodec.Deserialize("{}");
 
-        Assert.Equal(AppSettings.CreateDefault(), settings);
+        // FR-8.7：默认快捷键字面固定为启用的 Ctrl+Shift+R，不依赖 CreateDefault 的实现。
+        Assert.True(settings.Hotkey.Enabled);
+        Assert.Equal(HotkeyModifiers.Control | HotkeyModifiers.Shift, settings.Hotkey.Modifiers);
+        Assert.Equal("R", settings.Hotkey.Key);
     }
 
     [Fact]

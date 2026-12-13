@@ -8,6 +8,7 @@ using RandPlay.Core;
 using RandPlay.Core.Indexing;
 using RandPlay.Core.Scanning;
 using RandPlay.Core.Settings;
+using RandPlay.Platform;
 using RandPlay.Platform.Launching;
 
 namespace RandPlay.App.ViewModels;
@@ -47,6 +48,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private IndexState _indexState;
     private bool _indexLoaded;
+
+    // 索引载入前到达的后台“打开随机”请求（启动时 --open-random、或转发赶在启动完成之前）：
+    // 先记下来，InitializeAsync 载入索引后补执行一次（功能规格 §8.2、FR-9.5）。
+    private bool _pendingBackgroundOpen;
 
     /// <summary>当前文件夹，只读显示（文件夹在设置对话框中修改）。</summary>
     [ObservableProperty]
@@ -119,7 +124,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // 状态栏的快捷键区（功能规格 §7.1、§5.8、FR-8.18）
 
     /// <summary>运行平台是否在 Windows 上（决定快捷键区显示哪套文案，§5.8）。</summary>
-    private bool IsWindowsPlatform { get; } = OperatingSystem.IsWindows();
+    private bool IsWindowsPlatform { get; } = PlatformInfo.IsWindows;
 
     /// <summary>
     /// 状态栏快捷键区的文案：Windows 上按注册状态显示生效 / 失败 / 已禁用，
@@ -196,7 +201,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 索引状态（文件数与建立时间，或"过期/已损坏"）属于打开时看一次的信息，
         // 主窗口上不常驻显示，这里放进状态栏（功能规格 §7.1）。
         ShowIndexStatusInStatusBar();
+
+        // 启动完成前排队的后台打开请求（--open-random 启动、或命令行转发抢在索引载入之前到达）：
+        // 在这里补执行，只执行一次（功能规格 §8.2、FR-9.5）。后台触发，失败只进状态栏（FR-4.6）。
+        if (_pendingBackgroundOpen)
+        {
+            _pendingBackgroundOpen = false;
+            await OpenRandomCoreAsync(background: true);
+        }
     }
+
+    /// <summary>
+    /// 排队一次“打开随机文件”的后台请求，由 <c>InitializeAsync</c> 在索引载入后补执行。
+    /// 用于启动序列第 8 步的 <c>--open-random</c>（功能规格 FR-9.5）。
+    /// </summary>
+    public void QueueBackgroundOpen() => _pendingBackgroundOpen = true;
 
     /// <summary>重新检查最近文件是否仍然存在。窗口被激活时调用，失效的条目会及时置灰（FR-5.6）。</summary>
     public void RefreshRecentFiles()
@@ -388,9 +407,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// 快捷键、命令行转发等后台触发（功能规格 FR-8.12、FR-4.6）。正在建立索引时忽略（FR-4.2 第 8 条）；
     /// 失败只显示在状态栏，绝不弹模态框——后台触发时窗口未必在前台，模态框会滞留在看不见的地方。
+    /// 索引还没载入（冷启动时转发抢在启动完成之前到达）时不丢弃：记下来，
+    /// <c>InitializeAsync</c> 载入索引后补执行一次（§8.2）。
     /// </summary>
     public Task OpenRandomFromBackgroundAsync()
-        => CanOpenRandom() ? OpenRandomCoreAsync(background: true) : Task.CompletedTask;
+    {
+        if (!_indexLoaded)
+        {
+            QueueBackgroundOpen();
+            return Task.CompletedTask;
+        }
+
+        return CanOpenRandom() ? OpenRandomCoreAsync(background: true) : Task.CompletedTask;
+    }
 
     private async Task OpenRandomCoreAsync(bool background)
     {
@@ -431,8 +460,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     // 最近文件
 
+    // FR-3.2 只要求建立索引期间禁用随机打开与设置入口；最近列表照常可用。
     private bool CanOpenRecentFile(RecentFileItem? item)
-        => item is not null && !IsBuilding;
+        => item is not null;
 
     /// <summary>打开最近文件里的一项（FR-5.5）。文件已不存在的条目会以 Error.FileMissing 拒绝（FR-5.6）。</summary>
     [RelayCommand(CanExecute = nameof(CanOpenRecentFile))]
@@ -485,7 +515,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private bool CanOpenContainingFolder(RecentFileItem? item)
-        => item is not null && !IsBuilding;
+        => item is not null;
 
     /// <summary>把一项移出列表，不删除文件（FR-5.5）。</summary>
     [RelayCommand(CanExecute = nameof(CanRemoveRecentFile))]

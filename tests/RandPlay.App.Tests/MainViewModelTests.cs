@@ -297,21 +297,28 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     // FR-3.2：建立期间不能修改设置，也不能打开随机文件；建立结束后恢复。
+    // 最近列表不在禁用范围里（FR-3.2 只约束随机打开与设置入口）。
     [Fact]
     public async Task WhileBuilding_SettingsAndOpenRandomAreUnavailable_UntilTheBuildEnds()
     {
         string folder = _directory.CreateFolder("videos");
         _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await context.ViewModel.InitializeAsync();
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
+        RecentFileItem recent = Assert.Single(context.ViewModel.RecentFiles);
         bool? settingsAllowedWhileBuilding = null;
         bool? openRandomAllowedWhileBuilding = null;
+        bool? recentOpenAllowedWhileBuilding = null;
+        bool? containingFolderAllowedWhileBuilding = null;
         context.ViewModel.PropertyChanged += SnapshotWhenTheBuildStarts;
 
         await context.ViewModel.BuildIndexCommand.ExecuteAsync(null);
 
         Assert.False(settingsAllowedWhileBuilding);
         Assert.False(openRandomAllowedWhileBuilding);
+        Assert.True(recentOpenAllowedWhileBuilding);
+        Assert.True(containingFolderAllowedWhileBuilding);
         Assert.True(context.ViewModel.CanEditSettings);
         Assert.True(context.ViewModel.OpenRandomCommand.CanExecute(null));
 
@@ -321,6 +328,8 @@ public sealed class MainViewModelTests : IDisposable
             {
                 settingsAllowedWhileBuilding = context.ViewModel.CanEditSettings;
                 openRandomAllowedWhileBuilding = context.ViewModel.OpenRandomCommand.CanExecute(null);
+                recentOpenAllowedWhileBuilding = context.ViewModel.OpenRecentFileCommand.CanExecute(recent);
+                containingFolderAllowedWhileBuilding = context.ViewModel.OpenContainingFolderCommand.CanExecute(recent);
             }
         }
     }
@@ -540,6 +549,44 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Empty(context.Dialogs.Errors);
         Assert.Equal(MessageSeverity.Error, context.ViewModel.StatusSeverity);
         Assert.Equal(LocalizationService.Instance[LocKeys.ErrorNoFolder], context.ViewModel.StatusMessage);
+    }
+
+    // 冷启动：索引还没载入时到达的后台触发（命令行转发抢在启动完成之前）既不打开也不丢弃，
+    // InitializeAsync 载入索引后补执行一次（§8.2、FR-9.5）。
+    [Fact]
+    public async Task OpenRandomFromBackground_BeforeTheIndexIsLoaded_IsRemembered_AndOpensAfterInitialize()
+    {
+        string folder = _directory.CreateFolder("videos");
+        string file = _directory.CreateFile("videos/a.mp4");
+        using MainContext context = Create(savedFolder: folder);
+        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+
+        Task early = context.ViewModel.OpenRandomFromBackgroundAsync();
+
+        Assert.True(early.IsCompleted);
+        Assert.Empty(context.Launcher.OpenedFiles);
+
+        await context.ViewModel.InitializeAsync();
+
+        Assert.Equal(new[] { file }, context.Launcher.OpenedFiles);
+        Assert.Empty(context.Dialogs.Errors);
+    }
+
+    // --open-random（排队）与转发（OpenRandomFromBackground）同时抢在索引载入前到达：
+    // 两者合并为一个请求，InitializeAsync 只补执行一次。
+    [Fact]
+    public async Task BackgroundOpenRequests_QueuedBeforeInitialize_RunExactlyOnceAfterIt()
+    {
+        string folder = _directory.CreateFolder("videos");
+        string file = _directory.CreateFile("videos/a.mp4");
+        using MainContext context = Create(savedFolder: folder);
+        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+
+        context.ViewModel.QueueBackgroundOpen();
+        await context.ViewModel.OpenRandomFromBackgroundAsync();
+        await context.ViewModel.InitializeAsync();
+
+        Assert.Equal(new[] { file }, context.Launcher.OpenedFiles);
     }
 
     // §7.1、FR-8.18：状态栏快捷键区按平台与注册状态选取文案键（纯判定）。

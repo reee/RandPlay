@@ -18,9 +18,12 @@ public enum IndexLoadResult
 /// <summary>
 /// 索引在内存中的代表：启动时载入、建立后更新，并按当前设置判定状态（功能规格 §4.1、FR-4.8）。
 /// 打开随机文件时只使用内存中的副本，不重新读取文件。
+/// 跨线程安全：内存状态只在私有锁内读写；文件 IO 与抽取重试都在锁外进行，
+/// 因此并发调用不会撕裂状态，但并发 <see cref="Save"/> 之间不保证磁盘上的先后顺序。
 /// </summary>
 public sealed class IndexService
 {
+    private readonly object _gate = new();
     private readonly string _filePath;
     private FileIndex? _current;
     private bool _corruptOnDisk;
@@ -32,24 +35,44 @@ public sealed class IndexService
     }
 
     /// <summary>内存中的索引。没有索引或索引已损坏时为 <c>null</c>。</summary>
-    public FileIndex? Current => _current;
+    public FileIndex? Current
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _current;
+            }
+        }
+    }
 
     /// <summary>
     /// 把数据目录里的索引读入内存。文件读不出来时不算失败：索引为空、状态为"已损坏"。
     /// </summary>
     public IndexLoadResult Load()
     {
+        // 文件读取放锁外，只把结果在锁内提交。
+        FileIndex? index;
         try
         {
-            _current = IndexCodec.Read(_filePath);
-            _corruptOnDisk = false;
-            return _current is null ? IndexLoadResult.Missing : IndexLoadResult.Loaded;
+            index = IndexCodec.Read(_filePath);
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            _current = null;
-            _corruptOnDisk = true;
+            lock (_gate)
+            {
+                _current = null;
+                _corruptOnDisk = true;
+            }
+
             return IndexLoadResult.Corrupt;
+        }
+
+        lock (_gate)
+        {
+            _current = index;
+            _corruptOnDisk = false;
+            return index is null ? IndexLoadResult.Missing : IndexLoadResult.Loaded;
         }
     }
 
@@ -59,26 +82,35 @@ public sealed class IndexService
     /// </summary>
     public IndexState GetState(string directory, IReadOnlyList<string> extensions)
     {
-        if (_current is null)
+        lock (_gate)
         {
-            return _corruptOnDisk ? IndexState.Corrupt : IndexState.None;
+            if (_current is null)
+            {
+                // 自愈：磁盘上的损坏文件被删掉以后，"已损坏"状态回到"无索引"。
+                if (_corruptOnDisk && !File.Exists(_filePath))
+                {
+                    _corruptOnDisk = false;
+                }
+
+                return _corruptOnDisk ? IndexState.Corrupt : IndexState.None;
+            }
+
+            // 索引文件被删掉以后，内存里的副本不再代表数据目录的状态。
+            if (!File.Exists(_filePath))
+            {
+                _current = null;
+                return IndexState.None;
+            }
+
+            bool sameDirectory = string.Equals(
+                Path.TrimEndingDirectorySeparator(_current.Directory),
+                Path.TrimEndingDirectorySeparator(directory),
+                StringComparison.Ordinal);
+
+            return sameDirectory && _current.Extensions.SequenceEqual(extensions)
+                ? IndexState.Ready
+                : IndexState.Stale;
         }
-
-        // 索引文件被删掉以后，内存里的副本不再代表数据目录的状态。
-        if (!File.Exists(_filePath))
-        {
-            _current = null;
-            return IndexState.None;
-        }
-
-        bool sameDirectory = string.Equals(
-            Path.TrimEndingDirectorySeparator(_current.Directory),
-            Path.TrimEndingDirectorySeparator(directory),
-            StringComparison.Ordinal);
-
-        return sameDirectory && _current.Extensions.SequenceEqual(extensions)
-            ? IndexState.Ready
-            : IndexState.Stale;
     }
 
     /// <summary>
@@ -87,9 +119,13 @@ public sealed class IndexService
     /// </summary>
     public void Save(FileIndex index)
     {
+        // 原子写入放锁外（耗时 IO）；只在锁内提交内存状态，写失败时内存与磁盘都保持原样（DR-7）。
         AtomicFile.WriteAllText(_filePath, IndexCodec.Serialize(index));
-        _current = index;
-        _corruptOnDisk = false;
+        lock (_gate)
+        {
+            _current = index;
+            _corruptOnDisk = false;
+        }
     }
 
     /// <summary>
@@ -98,7 +134,13 @@ public sealed class IndexService
     /// </summary>
     public string? PickExistingFile()
     {
-        FileIndex? index = _current;
+        // 锁内只取快照；存在性检查与重试放锁外，避免持锁做随机次文件系统探测。
+        FileIndex? index;
+        lock (_gate)
+        {
+            index = _current;
+        }
+
         if (index is null)
         {
             return null;

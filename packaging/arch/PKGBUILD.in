@@ -8,9 +8,9 @@ pkgdesc='Open a random file from a folder with the system default application'
 arch=('x86_64' 'aarch64')
 url='https://github.com/reee/RandPlay'
 license=('MIT')
-# Wayland 后端运行时依赖（ADR-0008）：wayland 提供 libwayland-client.so、libxkbcommon（键盘）、mesa（EGL）；
-# libx11 供 Wayland 不可用时的 X11 回退路径（此前未声明，一并补上）。
-depends=('dotnet-runtime' 'hicolor-icon-theme' 'wayland' 'libxkbcommon' 'mesa' 'libx11')
+# Wayland 后端运行时依赖（ADR-0008）：wayland 提供 libwayland-client.so、libxkbcommon（键盘）、mesa（EGL，Arch 的 libglvnd 硬依赖它）；
+# libx11 供 Wayland 不可用时的 X11 回退路径（此前未声明，一并补上）；xdg-utils 提供 xdg-open（打开文件，规格 §3/§11）。
+depends=('dotnet-runtime' 'hicolor-icon-theme' 'xdg-utils' 'wayland' 'libxkbcommon' 'mesa' 'libx11')
 makedepends=('dotnet-sdk')
 source=("$pkgname-$pkgver.tar.gz" 'randplay.desktop' 'randplay.png')
 sha256sums=('@SHA256_SOURCE@' '@SHA256_DESKTOP@' '@SHA256_ICON@')
@@ -26,11 +26,15 @@ build() {
   esac
 
   # 依赖系统的 dotnet-runtime，只发布框架相关版本（功能规格 §11）。
+  # lock 文件按单一 RID 记录，RID 发布无法共用：显式关闭并用不存在的替代路径绕过默认 lock。
   dotnet publish src/RandPlay.App/RandPlay.App.csproj \
     --configuration Release \
     --runtime "$rid" \
     --self-contained false \
     --output "$srcdir/publish" \
+    -p:RestorePackagesWithLockFile=false \
+    -p:RestoreLockedMode=false \
+    -p:NuGetLockFilePath="$srcdir/publish.packages.lock.json" \
     -p:DebugType=None \
     -p:DebugSymbols=false \
     -p:ContinuousIntegrationBuild=true

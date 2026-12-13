@@ -31,9 +31,9 @@ public static class CrashLog
                 $"{exception}{Environment.NewLine}{Separator}{Environment.NewLine}";
             File.AppendAllText(logPath, entry, Utf8NoBom);
         }
-        catch (Exception writeFailure) when (writeFailure is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
-            // 日志写不进去时无处可报，静默放弃。
+            // 日志写不进去时无处可报：任何异常都静默放弃，绝不让记录日志本身抛出去。
         }
     }
 

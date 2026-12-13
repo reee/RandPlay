@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # Windows 上启用全局热键集成测试；测试自身会在无交互桌面时跳过。
+      RANDPLAY_WINDOWS_HOTKEY_TESTS: ${{ matrix.os == 'windows-latest' && '1' || '0' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # lock 文件是提交的一部分：漂移时让 CI 失败，而不是静默改写。
+      - name: Restore (locked)
+        run: dotnet restore RandPlay.sln --locked-mode
+
+      - name: Build
+        run: dotnet build RandPlay.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test --solution RandPlay.sln -c Release --no-build
