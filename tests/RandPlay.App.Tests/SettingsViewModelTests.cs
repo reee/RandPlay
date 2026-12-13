@@ -3,6 +3,8 @@ using RandPlay.App.Services;
 using RandPlay.App.ViewModels;
 using RandPlay.Core;
 using RandPlay.Core.Settings;
+using RandPlay.Platform.Hotkeys;
+using RandPlay.Platform.Launching;
 using RandPlay.Tests;
 using Xunit;
 
@@ -377,7 +379,26 @@ public sealed class SettingsViewModelTests : IDisposable
         SettingsService settings,
         string? pickedFolder = null,
         Exception? pickerError = null)
-        => new(settings, LocalizationService.Instance, new RecordingPickers(pickedFolder, pickerError));
+        => new(
+            settings,
+            LocalizationService.Instance,
+            new RecordingPickers(pickedFolder, pickerError),
+            new HotkeyService(new FakeHotkeyHandler()),
+            new StubLauncher());
+
+    // 需要驱动注册结果（冲突 / 失败）时用这条：同时返回服务与假处理器。
+    private (SettingsViewModel ViewModel, HotkeyService Hotkey, FakeHotkeyHandler Handler) CreateWithHotkey(
+        SettingsService settings)
+    {
+        var handler = new FakeHotkeyHandler();
+        var hotkey = new HotkeyService(handler);
+        return (new SettingsViewModel(
+            settings,
+            LocalizationService.Instance,
+            new RecordingPickers(),
+            hotkey,
+            new StubLauncher()), hotkey, handler);
+    }
 
     private SettingsService CreateSettings(AppSettings? initial = null)
     {
@@ -391,9 +412,128 @@ public sealed class SettingsViewModelTests : IDisposable
         return settings;
     }
 
-    private sealed class RecordingPickers(string? result, Exception? error) : IFilePickers
+    // FR-8.9：是否需要在确定时重新注册快捷键（纯判定）。
+    [Theory]
+    [InlineData(true, true, "R", "R", false)]   // 都没变：不重注册
+    [InlineData(true, true, "R", "J", true)]    // 启用下键变化：重注册
+    [InlineData(false, true, "R", "R", true)]   // 由禁用变启用：重注册
+    [InlineData(true, false, "R", "R", true)]   // 由启用变禁用：需注销
+    [InlineData(false, false, "R", "J", false)] // 都禁用、只是键变：没有注册要重做
+    public void ShouldReapplyHotkey_MatchesTheRule(
+        bool currentEnabled,
+        bool draftEnabled,
+        string currentKey,
+        string draftKey,
+        bool expected)
+    {
+        var current = new HotkeySettings { Enabled = currentEnabled, Key = currentKey };
+        var draft = new HotkeySettings { Enabled = draftEnabled, Key = draftKey };
+
+        Assert.Equal(expected, SettingsViewModel.ShouldReapplyHotkey(current, draft));
+    }
+
+    // FR-8.9：注册被占用时不得保存新值，对话框保持打开并提示。
+    [Fact]
+    public void Apply_WhenHotkeyRegistrationConflicts_KeepsTheDialogOpen_AndSavesNothing()
+    {
+        LocalizationService localization = LocalizationService.Instance;
+        string original = localization.CurrentLanguage;
+        try
+        {
+            localization.ChangeLanguage(LanguageIds.DefaultCode);
+            string folder = _directory.CreateFolder("videos");
+            SettingsService settings = CreateSettings(new AppSettings { Directory = folder });
+            (SettingsViewModel viewModel, HotkeyService hotkey, FakeHotkeyHandler handler) = CreateWithHotkey(settings);
+            // 先注册当前默认组合（Ctrl+Shift+R），使其处于 Active。
+            hotkey.TryApply(settings.Current.Hotkey);
+            handler.NextRegisterResult = HotkeyRegisterResult.Conflict;
+
+            int applied = 0;
+            viewModel.Applied += (_, _) => applied++;
+            // 录到新的普通键 J（修饰键沿用默认）。
+            viewModel.CompleteRecording(HotkeyModifiers.Control | HotkeyModifiers.Shift, "J");
+
+            viewModel.ApplyCommand.Execute(null);
+
+            Assert.Equal(0, applied);
+            Assert.True(viewModel.HasError);
+            Assert.Contains(
+                localization[LocKeys.ErrorHotkeyConflict].Split('{')[0],
+                viewModel.ErrorMessage);
+            // 新值没有落盘：磁盘上仍是 R。
+            Assert.Equal("R", settings.Current.Hotkey.Key);
+        }
+        finally
+        {
+            localization.ChangeLanguage(original);
+        }
+    }
+
+    // FR-8.10：禁用快捷键时注销并落盘。
+    [Fact]
+    public void Apply_DisablingTheHotkey_UnregistersIt_AndSavesTheChange()
+    {
+        string folder = _directory.CreateFolder("videos");
+        SettingsService settings = CreateSettings(new AppSettings { Directory = folder });
+        (SettingsViewModel viewModel, HotkeyService hotkey, FakeHotkeyHandler handler) = CreateWithHotkey(settings);
+        hotkey.TryApply(settings.Current.Hotkey);
+
+        viewModel.HotkeyEnabled = false;
+        viewModel.ApplyCommand.Execute(null);
+
+        Assert.True(handler.UnregisteredCalled);
+        Assert.Equal(HotkeyStatus.Disabled, hotkey.Status);
+        Assert.False(settings.Current.Hotkey.Enabled);
+    }
+
+    private sealed class RecordingPickers(string? result = null, Exception? error = null) : IFilePickers
     {
         public Task<string?> PickFolderAsync(string? startDirectory, string title)
             => error is null ? Task.FromResult(result) : Task.FromException<string?>(error);
+    }
+
+    private sealed class StubLauncher : ILauncher
+    {
+        public LaunchResult OpenFile(string path) => LaunchResult.Ok;
+
+        public LaunchResult OpenContainingFolder(string path) => LaunchResult.Ok;
+    }
+
+    private sealed class FakeHotkeyHandler : IGlobalHotkeyHandler
+    {
+        public string? RegisteredKey { get; private set; }
+
+        public HotkeyRegisterResult? NextRegisterResult { get; set; }
+
+        public bool UnregisteredCalled { get; private set; }
+
+        public event EventHandler? Triggered
+        {
+            add { }
+            remove { }
+        }
+
+        public HotkeyRegisterResult TryRegister(HotkeySettings hotkey)
+        {
+            RegisteredKey = null;
+            HotkeyRegisterResult result = NextRegisterResult ?? HotkeyRegisterResult.Success;
+            NextRegisterResult = null;
+            if (result == HotkeyRegisterResult.Success)
+            {
+                RegisteredKey = hotkey.Key;
+            }
+
+            return result;
+        }
+
+        public void Unregister()
+        {
+            RegisteredKey = null;
+            UnregisteredCalled = true;
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }

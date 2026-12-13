@@ -528,6 +528,36 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Empty(context.ViewModel.RecentFiles);
     }
 
+    // FR-4.6：后台触发（快捷键 / 命令行）失败时只显示状态栏，不弹模态框。
+    [Fact]
+    public async Task OpenRandomFromBackground_WithoutFolder_SetsTheStatusBar_AndShowsNoDialog()
+    {
+        using MainContext context = Create();
+        await context.ViewModel.InitializeAsync();
+
+        await context.ViewModel.OpenRandomFromBackgroundAsync();
+
+        Assert.Empty(context.Dialogs.Errors);
+        Assert.Equal(MessageSeverity.Error, context.ViewModel.StatusSeverity);
+        Assert.Equal(LocalizationService.Instance[LocKeys.ErrorNoFolder], context.ViewModel.StatusMessage);
+    }
+
+    // §7.1、FR-8.18：状态栏快捷键区按平台与注册状态选取文案键（纯判定）。
+    [Theory]
+    [InlineData(HotkeyStatus.Active, true, false, LocKeys.StatusHotkeyActive)]
+    [InlineData(HotkeyStatus.Failed, true, false, LocKeys.StatusHotkeyFailed)]
+    [InlineData(HotkeyStatus.Disabled, true, false, LocKeys.StatusHotkeyDisabled)]
+    [InlineData(HotkeyStatus.NotSet, true, false, null)]
+    [InlineData(HotkeyStatus.Active, false, true, LocKeys.StatusExternalShortcut)]
+    [InlineData(HotkeyStatus.Disabled, false, true, LocKeys.StatusExternalShortcut)]
+    [InlineData(HotkeyStatus.Active, false, false, null)]
+    public void HotkeyStatusKey_PicksTheRightTextPerPlatform(
+        HotkeyStatus status,
+        bool isWindows,
+        bool isNiri,
+        string? expectedKey)
+        => Assert.Equal(expectedKey, MainViewModel.HotkeyStatusKey(status, isWindows, isNiri));
+
     // 最近文件（FR-5.2、FR-5.5、FR-5.6）
 
     [Fact]

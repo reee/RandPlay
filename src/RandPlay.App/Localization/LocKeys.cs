@@ -10,6 +10,7 @@ internal static class LocKeys
     public const string CommonYes = "Common.Yes";
     public const string CommonNo = "Common.No";
     public const string CommonClose = "Common.Close";
+    public const string CommonCopied = "Common.Copied";
 
     // 状态栏里几段之间的分隔符（§7.1）；它也是用户可见文本，所以进文案表（FR-7.1）。
     public const string MainStatusSeparator = "Main.StatusSeparator";
@@ -50,6 +51,9 @@ internal static class LocKeys
     public const string ErrorNoAssociation = "Error.NoAssociation";
     public const string ErrorFileMissing = "Error.FileMissing";
     public const string ErrorFolderOpenFailed = "Error.FolderOpenFailed";
+    public const string ErrorHotkeyInvalid = "Error.HotkeyInvalid";
+    public const string ErrorHotkeyConflict = "Error.HotkeyConflict";
+    public const string ErrorHotkeyFailed = "Error.HotkeyFailed";
     public const string ErrorUnexpectedTitle = "Error.UnexpectedTitle";
     public const string ErrorUnexpectedBody = "Error.UnexpectedBody";
 
@@ -58,4 +62,37 @@ internal static class LocKeys
     public const string SettingsLanguageChinese = "Settings.Language.Chinese";
 
     public const string SettingsVersion = "Settings.Version";
+
+    // 快捷键录制：代码里拼出或按需切换的文案（XAML 里直接引用的键由 XamlLocalizationKeyTests 核对）。
+    public const string SettingsHotkeyRecording = "Settings.Hotkey.Recording";
+    public const string SettingsHotkeyNotSet = "Settings.Hotkey.NotSet";
+    public const string SettingsShortcutExternalCopy = "Settings.Shortcut.External.Copy";
+    public const string SettingsShortcutExternalConfigMissing = "Settings.Shortcut.External.ConfigMissing";
+
+    // 状态栏的快捷键区（§7.1、FR-8.18）：按平台与注册状态选取。
+    public const string StatusHotkeyActive = "Status.HotkeyActive";
+    public const string StatusHotkeyDisabled = "Status.HotkeyDisabled";
+    public const string StatusHotkeyFailed = "Status.HotkeyFailed";
+    public const string StatusExternalShortcut = "Status.ExternalShortcut";
+
+    // 快捷键显示名的键（FR-8.2、§6.3）。
+    public const string KeyCtrl = "Key.Ctrl";
+    public const string KeyShift = "Key.Shift";
+    public const string KeyAlt = "Key.Alt";
+    public const string KeyWin = "Key.Win";
+    public const string KeySpace = "Key.Space";
+    public const string KeyReturn = "Key.Return";
+    public const string KeyEscape = "Key.Escape";
+    public const string KeyTab = "Key.Tab";
+    public const string KeyBack = "Key.Back";
+    public const string KeyDelete = "Key.Delete";
+    public const string KeyInsert = "Key.Insert";
+    public const string KeyHome = "Key.Home";
+    public const string KeyEnd = "Key.End";
+    public const string KeyPageUp = "Key.PageUp";
+    public const string KeyPageDown = "Key.PageDown";
+    public const string KeyUp = "Key.Up";
+    public const string KeyDown = "Key.Down";
+    public const string KeyLeft = "Key.Left";
+    public const string KeyRight = "Key.Right";
 }

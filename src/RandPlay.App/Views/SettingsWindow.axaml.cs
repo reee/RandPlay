@@ -1,23 +1,33 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using RandPlay.App.Localization;
 using RandPlay.App.Services;
-using RandPlay.App.ViewModels;
+using RandPlay.App.Startup;
 using RandPlay.Core.Settings;
+using RandPlay.App.ViewModels;
 
 namespace RandPlay.App.Views;
 
 /// <summary>设置对话框（功能规格 §5.6、§7.3）：模态，在主窗口居中。</summary>
 public partial class SettingsWindow : Window
 {
+    private const int CopyFeedbackMilliseconds = 1500;
+
     private readonly SettingsViewModel _viewModel;
 
-    public SettingsWindow(SettingsService settings, LocalizationService localization)
+    public SettingsWindow(AppServices services)
     {
         InitializeComponent();
 
-        _viewModel = new SettingsViewModel(settings, localization, new StorageProviderPickers(this));
+        _viewModel = new SettingsViewModel(
+            services.Settings,
+            services.Localization,
+            new StorageProviderPickers(this),
+            services.Hotkey,
+            services.Launcher);
         _viewModel.Applied += (_, _) => Close();
         DataContext = _viewModel;
 
@@ -37,6 +47,13 @@ public partial class SettingsWindow : Window
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        // 录制态下接管所有按键：Esc 取消录制而不是关掉对话框、Backspace 清除而不是编辑文本框（FR-8.4）。
+        if (_viewModel.IsRecording)
+        {
+            HandleRecordingKey(e);
+            return;
+        }
+
         if (e.Key != Key.Enter || e.Handled || e.Source is not TextBox)
         {
             return;
@@ -47,6 +64,82 @@ public partial class SettingsWindow : Window
             e.Handled = true;
             _viewModel.ApplyCommand.Execute(null);
         }
+    }
+
+    // 进入录制态时把焦点移到一个稳定可见的输入框上：录制按钮随即隐藏会丢掉它自己的焦点，
+    // 焦点留在文本框后，按键仍会在窗口隧道阶段被截获（FR-8.4）。
+    private void OnRecordClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        => FolderBox.Focus();
+
+    // 把一次按键交给纯判定逻辑（HotkeyRecording），再把结局转成对草稿的改动（功能规格 §5.8.2）。
+    private void HandleRecordingKey(KeyEventArgs e)
+    {
+        // 录制态吞掉全部按键：不让它们冒泡到文本框或触发默认按钮。
+        e.Handled = true;
+
+        HotkeyModifiers held = ToModifiers(e.KeyModifiers);
+        string keyName = e.Key.ToString();
+
+        switch (HotkeyRecording.Classify(keyName, held))
+        {
+            case HotkeyRecording.Outcome.Cancel:
+                _viewModel.CancelRecording();
+                break;
+            case HotkeyRecording.Outcome.Clear:
+                _viewModel.ClearRecording();
+                break;
+            case HotkeyRecording.Outcome.Complete:
+                if (HotkeyRecording.ToCanonicalName(keyName) is { } canonical)
+                {
+                    _viewModel.CompleteRecording(held, canonical);
+                }
+
+                break;
+            case HotkeyRecording.Outcome.Invalid:
+                _viewModel.RejectRecordingInvalid();
+                break;
+        }
+    }
+
+    // 复制片段到剪贴板，成功后短暂显示"已复制"（功能规格 FR-8.16）。
+    private async void OnCopySnippetClick(object? sender, RoutedEventArgs e)
+    {
+        IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+        {
+            await clipboard.SetTextAsync(_viewModel.ExternalSnippet);
+        }
+
+        _viewModel.BeginCopyFeedback();
+        DispatcherTimer.RunOnce(
+            TimeSpan.FromMilliseconds(CopyFeedbackMilliseconds),
+            () => _viewModel.EndCopyFeedback());
+    }
+
+    private static HotkeyModifiers ToModifiers(KeyModifiers keyModifiers)
+    {
+        HotkeyModifiers modifiers = HotkeyModifiers.None;
+        if ((keyModifiers & KeyModifiers.Control) != 0)
+        {
+            modifiers |= HotkeyModifiers.Control;
+        }
+
+        if ((keyModifiers & KeyModifiers.Shift) != 0)
+        {
+            modifiers |= HotkeyModifiers.Shift;
+        }
+
+        if ((keyModifiers & KeyModifiers.Alt) != 0)
+        {
+            modifiers |= HotkeyModifiers.Alt;
+        }
+
+        if ((keyModifiers & KeyModifiers.Meta) != 0)
+        {
+            modifiers |= HotkeyModifiers.Win;
+        }
+
+        return modifiers;
     }
 
     // UI-6：取消（点击或 Esc）丢掉草稿并关闭对话框。

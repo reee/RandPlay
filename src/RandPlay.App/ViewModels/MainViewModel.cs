@@ -8,6 +8,7 @@ using RandPlay.Core;
 using RandPlay.Core.Indexing;
 using RandPlay.Core.Scanning;
 using RandPlay.Core.Settings;
+using RandPlay.Platform;
 using RandPlay.Platform.Launching;
 
 namespace RandPlay.App.ViewModels;
@@ -97,18 +98,71 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         // 主窗口上不再有常驻的索引状态行，设置一变就把新的状态放进状态栏。
         ShowIndexStatusInStatusBar();
+
+        // 快捷键可能已被改到另一个仍处生效状态的组合：HotkeyService 状态没变就不会发事件，
+        // 这里凭新设置刷新状态栏快捷键区的组合显示。
+        OnPropertyChanged(nameof(HotkeyStatusText));
+        OnPropertyChanged(nameof(HasHotkeyStatus));
     }
 
     public bool HasFolder => FolderPath.Length > 0;
 
-    /// <summary>
-    /// 全局快捷键的注册状态，状态栏右侧据此显示文案（功能规格 §7.1、§5.8.3）。
-    /// 具体文案的选取随 §5.8 的界面部分实现，这里只提供状态源。
-    /// </summary>
+    /// <summary>全局快捷键的注册状态（功能规格 §5.8.3）。状态栏的快捷键区据此选取文案。</summary>
     public HotkeyStatus HotkeyStatus => _services.Hotkey.Status;
 
     private void OnHotkeyStatusChanged(object? sender, EventArgs e)
-        => OnPropertyChanged(nameof(HotkeyStatus));
+    {
+        OnPropertyChanged(nameof(HotkeyStatus));
+        OnPropertyChanged(nameof(HotkeyStatusText));
+        OnPropertyChanged(nameof(HasHotkeyStatus));
+    }
+
+    // 状态栏的快捷键区（功能规格 §7.1、§5.8、FR-8.18）
+
+    /// <summary>运行平台是否在 Windows 上（决定快捷键区显示哪套文案，§5.8）。</summary>
+    private bool IsWindowsPlatform { get; } = OperatingSystem.IsWindows();
+
+    /// <summary>运行平台是否为 niri（决定 Linux 上是否显示快捷键区，FR-8.18）。</summary>
+    private bool IsNiriPlatform { get; } = PlatformInfo.IsNiriDesktop;
+
+    /// <summary>
+    /// 状态栏快捷键区的文案：Windows 上按注册状态显示生效 / 失败 / 已禁用，
+    /// niri 上显示"由 niri 配置触发"，其它情况为空（该区隐藏）。随界面语言变化（FR-7.4）。
+    /// </summary>
+    public string HotkeyStatusText
+    {
+        get
+        {
+            string? key = HotkeyStatusKey(HotkeyStatus, IsWindowsPlatform, IsNiriPlatform);
+            if (key is null)
+            {
+                return string.Empty;
+            }
+
+            return key == LocKeys.StatusHotkeyActive
+                ? _localization.Format(key, HotkeyDisplay.Format(_localization, _services.Settings.Current.Hotkey))
+                : _localization[key];
+        }
+    }
+
+    public bool HasHotkeyStatus => HotkeyStatusText.Length > 0;
+
+    /// <summary>按平台与注册状态选取快捷键区的文案键；不需要显示时为 <c>null</c>（纯逻辑，可测）。</summary>
+    internal static string? HotkeyStatusKey(HotkeyStatus status, bool isWindows, bool isNiri)
+    {
+        if (isWindows)
+        {
+            return status switch
+            {
+                HotkeyStatus.Active => LocKeys.StatusHotkeyActive,
+                HotkeyStatus.Failed => LocKeys.StatusHotkeyFailed,
+                HotkeyStatus.Disabled => LocKeys.StatusHotkeyDisabled,
+                _ => null, // 已启用但未设置快捷键：无对应用户文案，不显示
+            };
+        }
+
+        return isNiri ? LocKeys.StatusExternalShortcut : null;
+    }
 
     partial void OnFolderPathChanged(string value)
         => OnPropertyChanged(nameof(HasFolder));
@@ -169,12 +223,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 没有设置文件夹、文件夹不存在、有效扩展名集合为空。
     /// </summary>
     /// <param name="openSettings">没有文件夹时是否接着打开设置对话框。只有"建立索引"这么做（FR-3.1）。</param>
-    private async Task<bool> CheckRequestAsync(bool openSettings)
+    /// <param name="background">后台触发：失败只进状态栏，不弹模态框（FR-4.6）。</param>
+    private async Task<bool> CheckRequestAsync(bool openSettings, bool background)
     {
         string folder = _services.Settings.Current.Directory;
         if (folder.Length == 0)
         {
-            await ShowErrorAsync(LocKeys.ErrorNoFolder);
+            await ReportErrorAsync(background, LocKeys.ErrorNoFolder);
             if (openSettings)
             {
                 SettingsRequested?.Invoke(this, EventArgs.Empty);
@@ -185,13 +240,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (FolderInputValidator.Validate(folder).Error == FolderInputError.Missing)
         {
-            await ShowErrorAsync(LocKeys.ErrorFolderMissing, folder);
+            await ReportErrorAsync(background, LocKeys.ErrorFolderMissing, folder);
             return false;
         }
 
         if (GetCurrentExtensions().Count == 0)
         {
-            await ShowErrorAsync(LocKeys.ErrorNoExtensions);
+            await ReportErrorAsync(background, LocKeys.ErrorNoExtensions);
             return false;
         }
 
@@ -207,7 +262,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 索引文件可能被外部改动过，动手之前先重新判定一次状态。
         RefreshIndexState();
 
-        if (!await CheckRequestAsync(openSettings: true))
+        if (!await CheckRequestAsync(openSettings: true, background: false))
         {
             return;
         }
@@ -329,13 +384,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool CanOpenRandom()
         => _indexLoaded && !IsBuilding;
 
-    /// <summary>打开一个随机文件（功能规格 §5.4）。</summary>
+    /// <summary>"随机打开"按钮：界面点击触发，失败时弹错误对话框（功能规格 §5.4、FR-4.6）。</summary>
     [RelayCommand(CanExecute = nameof(CanOpenRandom))]
-    private async Task OpenRandomAsync()
+    private Task OpenRandomAsync()
+        => OpenRandomCoreAsync(background: false);
+
+    /// <summary>
+    /// 快捷键、命令行转发等后台触发（功能规格 FR-8.12、FR-4.6）。正在建立索引时忽略（FR-4.2 第 8 条）；
+    /// 失败只显示在状态栏，绝不弹模态框——后台触发时窗口未必在前台，模态框会滞留在看不见的地方。
+    /// </summary>
+    public Task OpenRandomFromBackgroundAsync()
+        => CanOpenRandom() ? OpenRandomCoreAsync(background: true) : Task.CompletedTask;
+
+    private async Task OpenRandomCoreAsync(bool background)
     {
         RefreshIndexState();
 
-        if (!await CheckRequestAsync(openSettings: false))
+        if (!await CheckRequestAsync(openSettings: false, background))
         {
             return;
         }
@@ -354,18 +419,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
         if (error is not null)
         {
-            await ShowErrorAsync(error);
+            await ReportErrorAsync(background, error);
             return;
         }
 
         string? path = await Task.Run(_services.Index.PickExistingFile);
         if (path is null)
         {
-            await ShowErrorAsync(LocKeys.ErrorFilesMissing);
+            await ReportErrorAsync(background, LocKeys.ErrorFilesMissing);
             return;
         }
 
-        await OpenFileAsync(path);
+        await OpenFileAsync(path, background);
     }
 
     // 最近文件
@@ -382,7 +447,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await OpenFileAsync(item.FullPath);
+        await OpenFileAsync(item.FullPath, background: false);
     }
 
     private bool CanRemoveRecentFile(RecentFileItem? item)
@@ -450,7 +515,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>用默认程序打开一个文件；成功后记入最近文件（功能规格 FR-4.5、FR-5.1）。</summary>
-    private async Task OpenFileAsync(string path)
+    private async Task OpenFileAsync(string path, bool background)
     {
         LaunchResult result;
         try
@@ -459,7 +524,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            await ShowErrorAsync(LocKeys.ErrorLaunchFailed, exception.Message);
+            await ReportErrorAsync(background, LocKeys.ErrorLaunchFailed, exception.Message);
             return;
         }
 
@@ -472,7 +537,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         else if (result.Failure != LaunchFailure.Cancelled)
         {
             // FR-4.5：失败的文件不加入最近文件。没有关联程序时给出更具体的原因。
-            await ShowErrorAsync(GetLaunchErrorKey(result), GetLaunchErrorArguments(result, path));
+            await ReportErrorAsync(background, GetLaunchErrorKey(result), GetLaunchErrorArguments(result, path));
         }
     }
 
@@ -560,6 +625,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await _dialogs.ShowErrorAsync(_localization.Format(key, arguments));
     }
 
+    /// <summary>
+    /// 报告一条失败：界面点击触发时弹模态框并写状态栏；快捷键 / 命令行等后台触发时只写状态栏（FR-4.6）。
+    /// </summary>
+    private async Task ReportErrorAsync(bool background, string key, params object?[] arguments)
+    {
+        SetStatus(MessageSeverity.Error, key, arguments);
+        if (!background)
+        {
+            await _dialogs.ShowErrorAsync(_localization.Format(key, arguments));
+        }
+    }
+
     private void SetStatus(MessageSeverity severity, string key, params object?[] arguments)
         => SetStatus([StatusPart.Create(severity, key, arguments)]);
 
@@ -597,6 +674,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             BuildingText = _localization.Format(LocKeys.IndexBuilding, FormatCount(FilesFound));
         }
+
+        // 快捷键区的文案（含组合里的按键名）是代码里拼出来的，语言一变要重新生成（FR-7.4）。
+        OnPropertyChanged(nameof(HotkeyStatusText));
+        OnPropertyChanged(nameof(HasHotkeyStatus));
     }
 
     /// <summary>状态栏提示里的一段：一条文案及其参数。</summary>
