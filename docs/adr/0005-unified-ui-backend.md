@@ -1,6 +1,6 @@
 # ADR-0005：统一使用 Avalonia 自动选择的窗口后端
 
-- **状态**：已采纳（2026-12-12）；取代 [ADR-0004](0004-linux-windowing-backend.md)
+- **状态**：已采纳（2026-12-12）；取代 [ADR-0004](0004-linux-windowing-backend.md)。其中"窗口后端由框架自动检测（Linux 走 X11）"的结论已被 [ADR-0008](0008-native-wayland-backend.md)（2026-12-13）更新：Linux 优先原生 Wayland、回退 X11；"不提供后端开关、界面不为后端分叉"仍然有效。
 
 ## 背景
 

@@ -13,7 +13,7 @@
 
 1. `Program.cs` 使用 `UsePlatformDetect().UseWaylandWithFallback()`:Linux 优先原生 Wayland,不可用时回退 X11;非 Linux 平台该扩展原样返回,Windows 行为不变。
 2. `RandPlay.App.csproj` 增加 `Avalonia.Wayland` 包引用(集中版本管理)。
-3. Arch 包补运行时依赖:`libwayland-client.so`、`libxkbcommon.so`、EGL 提供者(`mesa`)。
+3. Arch 包补运行时依赖:`wayland`(libwayland-client.so)、`libxkbcommon`、EGL 提供者(`mesa`),以及 X11 回退路径所需 `libx11`(此前亦未声明,一并补上)。
 4. 界面代码不为后端分叉;`Window.Activate()`/最小化恢复在 Wayland 下退化为无害空操作,FR-4.7 已按此补注。
 
 ## 后果

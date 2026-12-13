@@ -44,7 +44,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 | 能力 | Windows 10 及以上 | Arch Linux（niri，Wayland） |
 |---|---|---|
-| 界面框架 | Avalonia（.NET），窗口后端由框架自动选择 | 同左 |
+| 界面框架 | Avalonia（.NET），窗口后端启动时一次性决定：Linux 优先原生 Wayland、失败回退 X11（ADR-0008） | 同左 |
 | 路径大小写 | 不区分大小写 | 区分大小写 |
 | 数据目录 | `%APPDATA%\RandPlay\`、`%LOCALAPPDATA%\RandPlay\` | `~/.config/randplay/`、`~/.local/share/randplay/` |
 | 全局快捷键 | 应用内注册（§5.8） | 不可注册；由 niri 按键绑定执行 `randplay --open-random`（§5.8.3） |
@@ -501,7 +501,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 ### 8.1 界面后端
 
-界面统一由 Avalonia（.NET）在启动时自动检测并选择窗口后端，应用不提供后端选择参数或环境变量（ADR-0005）。目标平台：Windows（Win32）与 Arch Linux（由 Avalonia 在会话中选择，Wayland 会话通常经兼容层运行）。
+窗口后端由 Avalonia（.NET）在启动时一次性决定：Windows 使用 Win32；Linux 优先原生 Wayland 后端（`Avalonia.Wayland`），初始化失败自动回退 X11——`UsePlatformDetect().UseWaylandWithFallback()`（ADR-0008，更新 ADR-0005 的"自动检测"结论）。应用不提供后端选择参数或环境变量，界面代码不得按后端分叉。
 
 - **OP-1** 启动失败时不得静默退出，必须给出可读的错误信息（以下手段依次尽可能满足）：有控制台时写到标准错误输出；界面框架已初始化时显示错误对话框；Windows 上没有控制台时显示系统消息框；始终写入 `crash.log`。
 
@@ -544,7 +544,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | 平台 | 形式 | 内容 |
 |---|---|---|
 | Windows | 便携压缩包 | 框架依赖的单文件可执行程序（需系统 .NET 10 运行时）、`LICENSE`、说明、第三方声明 |
-| Arch Linux | `PKGBUILD` → pacman 包 | 依赖系统 `dotnet-runtime`；安装可执行文件、桌面入口（`.desktop`）、图标、许可文件、第三方声明 |
+| Arch Linux | `PKGBUILD` → pacman 包 | 依赖系统 `dotnet-runtime` 与界面运行时库（`wayland`、`libxkbcommon`、`mesa`、回退用 `libx11`，ADR-0008）；安装可执行文件、桌面入口（`.desktop`）、图标、许可文件、第三方声明 |
 
 - Windows 分发说明必须写明需要系统已安装 .NET 10 运行时（ADR-0007）。
 - 命令名：Windows 为 `RandPlay.exe`，Linux 为 `randplay`。
