@@ -113,6 +113,39 @@ public sealed class SingleInstanceIpcTests
         Assert.Equal(ForwardResult.Unresponsive, result);
     }
 
+    // 监听循环健壮性：处理器同步抛出（退出竞态下界面线程 Post 失败这类 InvalidOperationException）
+    // 按"已受理"计——仍然应答 ok，且监听循环存活，能继续处理下一次转发（FR-9.4）。
+    [Fact]
+    public void Forward_HandlerThrowsSynchronously_AcksOkAndLoopSurvives()
+    {
+        string pipeName = UniquePipeName();
+        using NamedPipeInstanceServer server = new(pipeName);
+        int calls = 0;
+        server.ActionReceived += _ =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                throw new InvalidOperationException("Dispatcher is shutting down.");
+            }
+
+            return Task.CompletedTask;
+        };
+        server.Start();
+
+        ForwardResult first = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromSeconds(10));
+        Assert.Equal(ForwardResult.Forwarded, first);
+
+        // 先让第一条连接彻底收尾（服务器读到 EOF 后才关闭管道套接字）再发起第二条连接：
+        // 收尾窗口内的 connect 会被仍在监听的旧套接字立即完成，旧套接字关闭时带未读数据
+        // 触发 RST——那是与本项无关的既有收尾竞态（Forwarder 不捕 Wait 的 AggregateException），这里避开它。
+        Thread.Sleep(200);
+
+        ForwardResult second = InstanceForwarder.Forward(pipeName, InstanceAction.OpenRandom, TimeSpan.FromSeconds(10));
+        Assert.Equal(ForwardResult.Forwarded, second);
+        Assert.Equal(2, calls);
+    }
+
     [Fact]
     public void Lock_SecondAcquireFailsWhileHeld()
     {

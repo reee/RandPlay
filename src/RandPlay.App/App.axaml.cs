@@ -66,19 +66,29 @@ public partial class App : Application
                 server.ActionReceived += action =>
                 {
                     var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    Dispatcher.UIThread.Post(() =>
+                    try
                     {
-                        try
+                        Dispatcher.UIThread.Post(() =>
                         {
-                            OnInstanceAction(desktop, action);
-                        }
-                        catch (Exception)
-                        {
-                            // 动作执行失败不影响活性判定：界面线程已受理并执行（FR-4.6 后台失败只进状态栏）。
-                        }
+                            try
+                            {
+                                OnInstanceAction(desktop, action);
+                            }
+                            catch (Exception)
+                            {
+                                // 动作执行失败不影响活性判定：界面线程已受理并执行（FR-4.6 后台失败只进状态栏）。
+                            }
 
+                            accepted.TrySetResult();
+                        });
+                    }
+                    catch (Exception)
+                    {
+                        // 退出竞态：分发器已在拆除，Post 本身就抛（回调永远轮不到执行）。
+                        // 按"已受理"就地完成 TCS 照常应答 ok，避免连接悬挂到转发超时误判无应答。
                         accepted.TrySetResult();
-                    });
+                    }
+
                     return accepted.Task;
                 };
             }
