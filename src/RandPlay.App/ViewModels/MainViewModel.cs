@@ -8,7 +8,6 @@ using RandPlay.Core;
 using RandPlay.Core.Indexing;
 using RandPlay.Core.Scanning;
 using RandPlay.Core.Settings;
-using RandPlay.Platform;
 using RandPlay.Platform.Launching;
 
 namespace RandPlay.App.ViewModels;
@@ -122,18 +121,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>运行平台是否在 Windows 上（决定快捷键区显示哪套文案，§5.8）。</summary>
     private bool IsWindowsPlatform { get; } = OperatingSystem.IsWindows();
 
-    /// <summary>运行平台是否为 niri（决定 Linux 上是否显示快捷键区，FR-8.18）。</summary>
-    private bool IsNiriPlatform { get; } = PlatformInfo.IsNiriDesktop;
-
     /// <summary>
     /// 状态栏快捷键区的文案：Windows 上按注册状态显示生效 / 失败 / 已禁用，
-    /// niri 上显示"由 niri 配置触发"，其它情况为空（该区隐藏）。随界面语言变化（FR-7.4）。
+    /// 其它平台一律显示“由桌面配置触发”（FR-8.18）。随界面语言变化（FR-7.4）。
     /// </summary>
     public string HotkeyStatusText
     {
         get
         {
-            string? key = HotkeyStatusKey(HotkeyStatus, IsWindowsPlatform, IsNiriPlatform);
+            string? key = HotkeyStatusKey(HotkeyStatus, IsWindowsPlatform);
             if (key is null)
             {
                 return string.Empty;
@@ -148,7 +144,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasHotkeyStatus => HotkeyStatusText.Length > 0;
 
     /// <summary>按平台与注册状态选取快捷键区的文案键；不需要显示时为 <c>null</c>（纯逻辑，可测）。</summary>
-    internal static string? HotkeyStatusKey(HotkeyStatus status, bool isWindows, bool isNiri)
+    internal static string? HotkeyStatusKey(HotkeyStatus status, bool isWindows)
     {
         if (isWindows)
         {
@@ -161,7 +157,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             };
         }
 
-        return isNiri ? LocKeys.StatusExternalShortcut : null;
+        return LocKeys.StatusExternalShortcut;
     }
 
     partial void OnFolderPathChanged(string value)

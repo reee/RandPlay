@@ -133,9 +133,9 @@ T/
 | P-G8 | 禁用 | 注销；状态栏显示已禁用；录制按钮禁用 | 取消勾选 | Windows |
 | P-G9 | 含 Win 键 | 显示警告 | 录制 `Win+Alt+R` | Windows |
 | P-G10 | 启动时注册失败 | 不弹窗，状态栏显示失败 | 先占用组合键再启动 | Windows |
-| P-G11 | niri 面板 | 设置对话框显示 niri 说明与配置片段 | 目测 | niri |
+| P-G11 | 外部快捷键面板 | 设置对话框显示通用说明与片段 `randplay --open-random` | 目测 | niri |
 | P-G12 | 复制片段 | 剪贴板内容与显示一致 | 粘贴检查 | niri |
-| P-G13 | niri 绑定生效 | 在 `config.kdl` 加入片段后按 `Mod+R` 触发打开随机文件 | 配置后按键 | niri |
+| P-G13 | 桌面绑定生效 | 把 `randplay --open-random` 绑定到某键后按键触发打开随机文件 | 配置后按键 | niri |
 | P-G15 | 状态栏 | 显示 `Status.ExternalShortcut` | 目测 | niri |
 
 ## H. 单实例与数据

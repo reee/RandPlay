@@ -544,19 +544,17 @@ public sealed class MainViewModelTests : IDisposable
 
     // §7.1、FR-8.18：状态栏快捷键区按平台与注册状态选取文案键（纯判定）。
     [Theory]
-    [InlineData(HotkeyStatus.Active, true, false, LocKeys.StatusHotkeyActive)]
-    [InlineData(HotkeyStatus.Failed, true, false, LocKeys.StatusHotkeyFailed)]
-    [InlineData(HotkeyStatus.Disabled, true, false, LocKeys.StatusHotkeyDisabled)]
-    [InlineData(HotkeyStatus.NotSet, true, false, null)]
-    [InlineData(HotkeyStatus.Active, false, true, LocKeys.StatusExternalShortcut)]
-    [InlineData(HotkeyStatus.Disabled, false, true, LocKeys.StatusExternalShortcut)]
-    [InlineData(HotkeyStatus.Active, false, false, null)]
+    [InlineData(HotkeyStatus.Active, true, LocKeys.StatusHotkeyActive)]
+    [InlineData(HotkeyStatus.Failed, true, LocKeys.StatusHotkeyFailed)]
+    [InlineData(HotkeyStatus.Disabled, true, LocKeys.StatusHotkeyDisabled)]
+    [InlineData(HotkeyStatus.NotSet, true, null)]
+    [InlineData(HotkeyStatus.Active, false, LocKeys.StatusExternalShortcut)]
+    [InlineData(HotkeyStatus.NotSet, false, LocKeys.StatusExternalShortcut)]
     public void HotkeyStatusKey_PicksTheRightTextPerPlatform(
         HotkeyStatus status,
         bool isWindows,
-        bool isNiri,
         string? expectedKey)
-        => Assert.Equal(expectedKey, MainViewModel.HotkeyStatusKey(status, isWindows, isNiri));
+        => Assert.Equal(expectedKey, MainViewModel.HotkeyStatusKey(status, isWindows));
 
     // 最近文件（FR-5.2、FR-5.5、FR-5.6）
 

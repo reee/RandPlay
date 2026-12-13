@@ -18,7 +18,7 @@
   <DockPanel>
     <!-- 状态栏（功能规格 §7.1）：左侧是当前目录（宽度受限，过长时中间省略），随后是应用 / 索引状态
          （可被索引操作与错误提示替换；打开文件不改写它，避免与最近打开列表重复）。
-         右侧是快捷键状态（§5.8、FR-8.18）：无内容时（未设置、或 Linux 非 niri）整块隐藏。 -->
+         右侧是快捷键状态（§5.8、FR-8.18）：无内容时（Windows 上启用但未设置快捷键）整块隐藏。 -->
     <Border DockPanel.Dock="Bottom"
             BorderBrush="{DynamicResource AppDividerBrush}"
             BorderThickness="0,1,0,0"
@@ -52,7 +52,7 @@
                    ToolTip.Tip="{Binding StatusMessage}"
                    Classes.warning="{Binding StatusSeverity, Converter={StaticResource SeverityMatches}, ConverterParameter=Warning}"
                    Classes.error="{Binding StatusSeverity, Converter={StaticResource SeverityMatches}, ConverterParameter=Error}" />
-        <!-- 右侧：快捷键状态（§7.1、FR-8.18）。无内容时整块隐藏（如 Linux 非 niri、或快捷键未设置）。 -->
+        <!-- 右侧：快捷键状态（§7.1、FR-8.18）。无内容时整块隐藏（Windows 上启用但未设置快捷键）。 -->
         <Border Grid.Column="3"
                 Width="1" Height="12" Margin="12,0"
                 VerticalAlignment="Center"
