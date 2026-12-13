@@ -60,7 +60,8 @@ if [ "$allow_dirty" = true ]; then
       --transform="s,^\./,randplay-$version/," \
       -czf "$work_dir/$source_name" -C "$repo_root" .
 else
-  if [ -n "$(git -C "$repo_root" status --porcelain)" ]; then
+  # 仅工作区权限位差异不算脏：包由 HEAD 生成，chmod 不影响包内容。
+  if [ -n "$(git -C "$repo_root" -c core.fileMode=false status --porcelain)" ]; then
     echo "工作区有未提交的改动。先提交，或用 --dirty 打包当前工作树。" >&2
     exit 1
   fi
