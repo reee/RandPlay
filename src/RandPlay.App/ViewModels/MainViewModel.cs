@@ -85,6 +85,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         _services.Settings.Changed += OnSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
+        _services.Hotkey.StatusChanged += OnHotkeyStatusChanged;
         RefreshIndexStatus();
     }
 
@@ -99,6 +100,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     public bool HasFolder => FolderPath.Length > 0;
+
+    /// <summary>
+    /// 全局快捷键的注册状态，状态栏右侧据此显示文案（功能规格 §7.1、§5.8.3）。
+    /// 具体文案的选取随 §5.8 的界面部分实现，这里只提供状态源。
+    /// </summary>
+    public HotkeyStatus HotkeyStatus => _services.Hotkey.Status;
+
+    private void OnHotkeyStatusChanged(object? sender, EventArgs e)
+        => OnPropertyChanged(nameof(HotkeyStatus));
 
     partial void OnFolderPathChanged(string value)
         => OnPropertyChanged(nameof(HasFolder));
@@ -149,6 +159,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         _services.Settings.Changed -= OnSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
+        _services.Hotkey.StatusChanged -= OnHotkeyStatusChanged;
     }
 
     // 建立索引与打开随机文件共用的检查
