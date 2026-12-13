@@ -18,6 +18,8 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent2" />
+    <!-- Linux 原生 Wayland 后端（ADR-0008），非 Linux 平台不参与运行。 -->
+    <PackageReference Include="Avalonia.Wayland" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport">
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>

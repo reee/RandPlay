@@ -72,5 +72,7 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            // ADR-0008：Linux 优先原生 Wayland 后端，初始化失败自动回退 X11；非 Linux 平台原样返回，Windows 行为不变。
+            .UseWaylandWithFallback()
             .LogToTrace();
 }

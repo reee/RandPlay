@@ -8,7 +8,9 @@ pkgdesc='Open a random file from a folder with the system default application'
 arch=('x86_64' 'aarch64')
 url='https://github.com/reee/RandPlay'
 license=('MIT')
-depends=('dotnet-runtime' 'hicolor-icon-theme')
+# Wayland 后端运行时依赖（ADR-0008）：libwayland（NWayland P/Invoke）、libxkbcommon（键盘）、mesa（EGL）；
+# libx11 供 Wayland 不可用时的 X11 回退路径（此前未声明，一并补上）。
+depends=('dotnet-runtime' 'hicolor-icon-theme' 'libwayland' 'libxkbcommon' 'mesa' 'libx11')
 makedepends=('dotnet-sdk')
 source=("$pkgname-$pkgver.tar.gz" 'randplay.desktop' 'randplay.png')
 sha256sums=('@SHA256_SOURCE@' '@SHA256_DESKTOP@' '@SHA256_ICON@')
