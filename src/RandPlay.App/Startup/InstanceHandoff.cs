@@ -32,7 +32,7 @@ internal static class InstanceHandoff
         string message = UnresponsiveMessage;
         ConsoleHelper.AttachToParentConsole();
         Console.Error.WriteLine($"randplay: {message}");
-        // 键盘绑定经 niri spawn 启动的 CLI 没有控制台，stderr 无人可见；原生对话框是 FR-9.4 的
+        // 桌面环境按键绑定启动的 CLI 没有控制台，stderr 无人可见；原生对话框是 FR-9.4 的
         // “提示”对用户可达的必要手段，两种通道都要给。
         NativeMessageBox.TryShowError(AppInfo.ProductName, message);
         return StartupFailure.ExitCode;

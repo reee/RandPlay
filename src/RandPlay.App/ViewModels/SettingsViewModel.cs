@@ -4,7 +4,6 @@ using RandPlay.App.Localization;
 using RandPlay.App.Services;
 using RandPlay.Core;
 using RandPlay.Core.Settings;
-using RandPlay.Platform;
 
 namespace RandPlay.App.ViewModels;
 
@@ -251,9 +250,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>Windows 上渲染可录制的快捷键组；其它平台渲染外部快捷键说明面板（§5.8.4）。</summary>
     public bool IsWindows => OperatingSystem.IsWindows();
 
-    /// <summary>Linux 上是否为 niri 环境（决定说明面板显示哪一套文案，FR-8.15）。</summary>
-    public bool IsNiri { get; } = PlatformInfo.IsNiriDesktop;
-
     partial void OnIsRecordingChanged(bool value)
         => OnPropertyChanged(nameof(HotkeyDisplayText));
 
@@ -322,9 +318,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     // 外部快捷键说明面板（功能规格 §5.8.4，Linux）
 
     /// <summary>面板里可复制的配置片段（FR-8.16）；不是界面文案，不随语言变化。</summary>
-    public string ExternalSnippet => IsNiri
-        ? "Mod+R { spawn \"randplay\" \"--open-random\"; }"
-        : "randplay --open-random";
+    public string ExternalSnippet => "randplay --open-random";
 
     /// <summary>复制按钮的文字：正常是"复制配置片段"，成功后短暂显示"已复制"（FR-8.16）。</summary>
     public string CopyButtonText => _copyDone

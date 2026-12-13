@@ -47,7 +47,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | 界面框架 | Avalonia（.NET），窗口后端启动时一次性决定：Linux 优先原生 Wayland、失败回退 X11（ADR-0008） | 同左 |
 | 路径大小写 | 不区分大小写 | 区分大小写 |
 | 数据目录 | `%APPDATA%\RandPlay\`、`%LOCALAPPDATA%\RandPlay\` | `~/.config/randplay/`、`~/.local/share/randplay/` |
-| 全局快捷键 | 应用内注册（§5.8） | 不可注册；由 niri 按键绑定执行 `randplay --open-random`（§5.8.3） |
+| 全局快捷键 | 应用内注册（§5.8） | 不可注册；用户把快捷键绑定到命令 `randplay --open-random`（§5.8.3） |
 | 打开文件 | 系统默认关联程序 | `xdg-open` |
 | 打开所在文件夹 | 资源管理器并选中该文件 | 文件管理器 D-Bus 接口（`org.freedesktop.FileManager1.ShowItems`），不可用时打开所在文件夹 |
 
@@ -247,18 +247,11 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 #### 5.8.4 Linux：外部快捷键
 
-- **FR-8.15** Linux 上不提供应用内注册。设置对话框的"全局快捷键"区域替换为说明面板，内容依据运行环境：
-  - 环境变量 `XDG_CURRENT_DESKTOP` 等于 `niri`（不区分大小写）：显示 `Settings.Shortcut.External.Title` 与 `Settings.Shortcut.External.Explain`。
-  - 其他环境：显示通用说明 `Settings.Shortcut.External.Generic`。
-- **FR-8.16** 面板必须显示可一键复制（`Settings.Shortcut.External.Copy`）的配置片段。niri 环境下为：
-
-  ```kdl
-  Mod+R { spawn "randplay" "--open-random"; }
-  ```
-
-  复制成功后在按钮上短暂显示"已复制"（`Common.Copied`）；只有写入剪贴板成功才显示，剪贴板不可用或写入异常时不得显示，改在对话框错误横幅提示 `Settings.Shortcut.External.CopyFailed`。其他环境下片段为命令 `randplay --open-random`。
+- **FR-8.15** Linux 上不提供应用内注册。设置对话框的"全局快捷键"区域替换为说明面板，所有环境显示同一条通用说明 `Settings.Shortcut.External.Generic`，不依据桌面环境分叉。
+- **FR-8.16** 面板必须显示可一键复制（`Settings.Shortcut.External.Copy`）的片段，片段为命令 `randplay --open-random`。
+  复制成功后在按钮上短暂显示"已复制"（`Common.Copied`）；只有写入剪贴板成功才显示，剪贴板不可用或写入异常时不得显示，改在对话框错误横幅提示 `Settings.Shortcut.External.CopyFailed`。
 - **FR-8.17** 面板不提供打开桌面配置的按钮：各 Wayland 合成器的快捷键都要由用户在各自的配置中绑定，入口由用户自行掌握。
-- **FR-8.18** Linux 上状态栏的快捷键位置显示 `Status.ExternalShortcut`（niri）或不显示。
+- **FR-8.18** Linux 上状态栏的快捷键位置显示 `Status.ExternalShortcut`。
 
 ### 5.9 单实例与命令行
 
@@ -687,10 +680,8 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | `Settings.Hotkey.Recording` | 请按下组合键…（Esc 取消，Backspace 清除） | Press a key combination… (Esc to cancel, Backspace to clear) |
 | `Settings.Hotkey.NotSet` | 未设置 | Not set |
 | `Settings.Hotkey.WinWarning` | 含 Win 键的组合可能与系统快捷键冲突。 | Shortcuts with Win may conflict with system shortcuts. |
-| `Settings.Shortcut.External.Title` | 在 niri 中设置快捷键 | Set up a shortcut in niri |
-| `Settings.Shortcut.External.Explain` | 当前桌面运行在 Wayland 上，应用无法自行注册全局快捷键。请在 niri 配置的 binds 段中添加下面这一行，按键可以改成你喜欢的组合。 | This desktop runs on Wayland, where apps cannot register global shortcuts. Add the line below to the binds section of your niri config, changing the key to whatever you like. |
 | `Settings.Shortcut.External.Copy` | 复制配置片段 | Copy snippet |
-| `Settings.Shortcut.External.Generic` | 当前桌面不支持应用内注册全局快捷键（Wayland 下所有合成器都是如此）。请为你的窗口管理器或合成器绑定下面的命令： | This desktop does not support app-registered global shortcuts (this is true of every Wayland compositor). Bind the command below in your window manager or compositor: |
+| `Settings.Shortcut.External.Generic` | 当前桌面不支持应用内注册全局快捷键。为你的窗口管理器或合成器绑定下面的命令即可： | This desktop does not support app-registered global shortcuts. Just bind the command below in your window manager or compositor: |
 | `Settings.Shortcut.External.CopyFailed` | 复制配置片段失败：{0} | Failed to copy the snippet: {0} |
 
 ### 状态栏、对话框与其他
@@ -700,7 +691,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | `Status.HotkeyActive` | 快捷键：{0} | Shortcut: {0} |
 | `Status.HotkeyDisabled` | 全局快捷键已禁用 | Global shortcut is off |
 | `Status.HotkeyFailed` | 全局快捷键注册失败 | Global shortcut registration failed |
-| `Status.ExternalShortcut` | 快捷键：由 niri 配置触发 | Shortcut: set in the niri config |
+| `Status.ExternalShortcut` | 快捷键：由桌面配置触发 | Shortcut: set in your desktop config |
 | `Dialog.SelectFolder` | 选择文件夹 | Select a folder |
 | `Key.Ctrl` | Ctrl | Ctrl |
 | `Key.Shift` | Shift | Shift |

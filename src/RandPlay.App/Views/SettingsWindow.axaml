@@ -101,15 +101,10 @@
                  IsVisible="{Binding ShowWinWarning}" />
     </StackPanel>
 
-    <!-- 外部快捷键说明（功能规格 §5.8.4）：非 Windows。niri 显示专属说明与片段，其它环境显示通用说明。 -->
+    <!-- 外部快捷键说明（功能规格 §5.8.4）：非 Windows。所有非 Windows 环境显示同一说明与命令片段。 -->
     <StackPanel Spacing="12" IsVisible="{Binding !IsWindows}">
       <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Hotkey.Group}" />
-      <StackPanel Spacing="6" IsVisible="{Binding IsNiri}">
-        <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Shortcut.External.Title}" />
-        <TextBlock Text="{loc:LocExtension Key=Settings.Shortcut.External.Explain}" TextWrapping="Wrap" />
-      </StackPanel>
-      <TextBlock Text="{loc:LocExtension Key=Settings.Shortcut.External.Generic}" TextWrapping="Wrap"
-                 IsVisible="{Binding !IsNiri}" />
+      <TextBlock Text="{loc:LocExtension Key=Settings.Shortcut.External.Generic}" TextWrapping="Wrap" />
       <!-- 可一键复制的配置片段（FR-8.16）。 -->
       <StackPanel Spacing="6">
         <TextBox Classes="snippet" IsReadOnly="True" Text="{Binding ExternalSnippet, Mode=OneWay}"
