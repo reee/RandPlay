@@ -11,14 +11,19 @@ Cross-platform: **Windows** and **Arch Linux** (niri, Wayland). Built with **C# 
 ## Status
 
 This repository is the v2 rewrite. The complete target behaviour is specified in
-[`docs/spec/functional-spec.md`](docs/spec/functional-spec.md); items such as the global shortcut,
-single-instance command forwarding and Linux desktop integration are not implemented yet.
+[`docs/spec/functional-spec.md`](docs/spec/functional-spec.md). The in-app global shortcut on
+Windows, the Linux route via a `randplay --open-random` desktop binding, single instance with
+command forwarding, the Arch desktop entry and the native Wayland backend (with X11 fallback) are
+all implemented.
 
 ## Features
 
 - Recursively index a folder by file type (video, image) or by custom extensions
 - Build, rebuild and cancel indexing; the scan runs in the background
 - Open a random indexed file with the system default application
+- Global shortcut: an in-app hotkey on Windows; on Linux bind `randplay --open-random` to a key in
+  your desktop environment
+- Single instance: a second launch activates the running window instead of opening another one
 - Recently opened list (newest first, capped at 100) with *Open file*, *Open containing folder*
   and *Remove from list*
 - *Open containing folder* selects the file in Explorer on Windows and asks the Linux file
@@ -27,7 +32,8 @@ single-instance command forwarding and Linux desktop integration are not impleme
   following the system by default)
 - Fixed light theme with the system UI font, HiDPI-ready
 - Portable mode (`portable` marker next to the executable) and `--data-dir`
-- Command line: `--version`, `--help`, `--data-dir <path>`
+- Command line: `--version`, `--help`, `--data-dir <path>`, `--open-random` (forwards the action
+  to a running instance, otherwise starts up and opens a random file)
 
 ## Build and run
 
@@ -35,7 +41,7 @@ Requires the .NET 10 SDK. From the repository root:
 
 ```
 dotnet build RandPlay.sln -c Release
-dotnet test RandPlay.sln
+dotnet test --solution RandPlay.sln
 dotnet run --project src/RandPlay.App
 ```
 
@@ -84,7 +90,8 @@ RandPlay/
 ├── tests/                  App and Core tests plus shared helpers
 ├── docs/
 │   ├── spec/               Functional spec and verification checklist
-│   └── adr/                Architecture decision records
+│   ├── adr/                Architecture decision records
+│   └── research/           Research archives
 ├── packaging/              Windows and Arch Linux packaging scripts
 ├── RandPlay.sln
 └── AGENTS.md               Guidance for coding agents
@@ -107,21 +114,25 @@ RandPlay 从你选定的文件夹里**随机抽取一个文件，用系统默认
 ## 状态
 
 本仓库是 v2 重写。完整的目标行为见
-[`docs/spec/functional-spec.md`](docs/spec/functional-spec.md)；全局快捷键、单实例命令转发、
-Linux 桌面集成等条目尚未实现。
+[`docs/spec/functional-spec.md`](docs/spec/functional-spec.md)。全局快捷键（Windows 应用内注册，
+Linux 通过绑定 `randplay --open-random`）、单实例与命令转发、Arch 桌面入口、原生 Wayland 后端
+（失败时回退 X11）均已实现。
 
 ## 功能
 
 - 按文件类型（视频、图像）或自定义扩展名递归建立索引
 - 建立、重建与取消索引，扫描在后台进行
 - 用系统默认程序随机打开索引中的文件
+- 全局快捷键：Windows 应用内快捷键；Linux 由你在桌面环境中绑定 `randplay --open-random`
+- 单实例：重复启动不再新开窗口，而是激活已有窗口
 - 最近打开列表（最新在前，上限 100 项）：打开文件、打开所在文件夹、从列表移除
 - 打开所在文件夹：Windows 在资源管理器中选中文件；Linux 通过
   `org.freedesktop.FileManager1.ShowItems` 请求文件管理器，失败时回退为打开文件夹
 - 设置文件夹、文件类型、自定义扩展名与语言（简体中文 / 英文，默认跟随系统）
 - 固定浅色主题、系统界面字体，支持高 DPI
 - 便携模式（可执行文件旁的 `portable` 标记文件）与 `--data-dir`
-- 命令行：`--version`、`--help`、`--data-dir <路径>`
+- 命令行：`--version`、`--help`、`--data-dir <路径>`、`--open-random`（已有实例时转发动作，
+  否则启动后打开随机文件）
 
 ## 构建与运行
 
@@ -129,7 +140,7 @@ Linux 桌面集成等条目尚未实现。
 
 ```
 dotnet build RandPlay.sln -c Release
-dotnet test RandPlay.sln
+dotnet test --solution RandPlay.sln
 dotnet run --project src/RandPlay.App
 ```
 
@@ -177,7 +188,8 @@ RandPlay/
 ├── tests/                  应用与核心测试及公共辅助
 ├── docs/
 │   ├── spec/               功能规格与验证清单
-│   └── adr/                架构决策记录
+│   ├── adr/                架构决策记录
+│   └── research/           调研存档
 ├── packaging/              Windows 与 Arch Linux 打包脚本
 ├── RandPlay.sln
 └── AGENTS.md               编码代理的工作指引

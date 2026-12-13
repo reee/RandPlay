@@ -9,7 +9,6 @@ internal static class LocKeys
     public const string CommonOK = "Common.OK";
     public const string CommonYes = "Common.Yes";
     public const string CommonNo = "Common.No";
-    public const string CommonClose = "Common.Close";
     public const string CommonCopied = "Common.Copied";
 
     // 状态栏里几段之间的分隔符（§7.1）；它也是用户可见文本，所以进文案表（FR-7.1）。

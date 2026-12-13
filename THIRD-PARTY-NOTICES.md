@@ -8,7 +8,7 @@ RandPlay 自身以 MIT 许可证发布，全文见 [`LICENSE`](LICENSE)。本文
 
 | 组件 | 版本 | 许可证 |
 |---|---|---|
-| Avalonia（`Avalonia.Base`、`Avalonia.Controls`、`Avalonia.Desktop`、`Avalonia.Win32`、`Avalonia.X11`、`Avalonia.FreeDesktop`、`Avalonia.Skia`、`Avalonia.HarfBuzz`、`Avalonia.Themes.Fluent2` 等） | 12.2.1 | MIT |
+| Avalonia（`Avalonia.Base`、`Avalonia.Controls`、`Avalonia.Desktop`、`Avalonia.Win32`、`Avalonia.X11`、`Avalonia.FreeDesktop`、`Avalonia.Wayland`、`Avalonia.Skia`、`Avalonia.HarfBuzz`、`Avalonia.Themes.Fluent2` 等） | 12.2.1 | MIT |
 | Avalonia.Angle.Windows.Natives（Windows 上的 ANGLE 渲染后端） | 2.1.27548.20260419 | BSD-3-Clause |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT |
 | SkiaSharp 及其平台原生资产 | 3.119.4 | MIT |

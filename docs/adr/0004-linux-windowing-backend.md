@@ -37,3 +37,5 @@ Avalonia 12 在 Linux 上有两个窗口后端：
 ## 实测记录
 
 （待骨架阶段填写：日期、Avalonia 版本、niri 与 xwayland-satellite 版本、各项结论、最终默认值。）
+
+注（2026-12-13）：该填写计划已随本 ADR 被取代，实际实测记录见 `docs/research/avalonia-wayland-backend.md`。

@@ -55,6 +55,10 @@ internal static class Program
 
         StartupOptions.Parsed = options;
 
+        // DI-1：尽早注册 AppDomain 兜底钩子；界面线程钩子（Avalonia 的 Dispatcher.UnhandledException）
+        // 要等分发器就绪，在 App.OnFrameworkInitializationCompleted 里注册。
+        UnhandledCrashHandler.RegisterAppDomainHook();
+
         try
         {
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

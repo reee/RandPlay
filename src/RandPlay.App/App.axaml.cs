@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using RandPlay.App.Startup;
 using RandPlay.App.Views;
 using RandPlay.Core;
+using RandPlay.Platform;
 using RandPlay.Platform.SingleInstance;
 
 namespace RandPlay.App;
@@ -24,6 +25,9 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // DI-1：分发器已就绪，注册界面线程的未处理异常钩子。
+        UnhandledCrashHandler.RegisterUiThreadHook();
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             // Main 已经解析过命令行时直接复用；设计器与无界面测试不经过 Main，才在这里解析。
@@ -58,7 +62,7 @@ public partial class App : Application
                 ShowStartupFailure(desktop, options, exception);
             }
 
-            // FR-9.2：第二个进程转来动作时，把主窗口带到前台并执行动作。
+            // FR-9.2：第二个进程转来动作时，按 FR-4.7 处理主窗口并执行动作。
             // FR-9.4：ok 只有在界面线程真正受理动作后才回——返回的 Task 等 Post 排入界面线程队列、
             // 回调执行完才完成；界面线程挂死排不到队列时不回应答，转发方按超时判无应答。
             if (SingleInstanceHost.Server is { } server)
@@ -97,7 +101,7 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    // FR-9.2。与 FR-4.7 相同的 Wayland 防抢焦点约束：只做恢复与激活，不强抢焦点，合成器拒绝也不报错。
+    // FR-9.2。
     private static void OnInstanceAction(IClassicDesktopStyleApplicationLifetime desktop, InstanceAction action)
     {
         if (desktop.MainWindow is not MainWindow window)
@@ -105,7 +109,7 @@ public partial class App : Application
             return;
         }
 
-        BringMainWindowToFront(window);
+        TryBringMainWindowToFront(window, TriggerSource.CommandForward);
 
         if (action == InstanceAction.OpenRandom)
         {
@@ -123,8 +127,20 @@ public partial class App : Application
             return;
         }
 
-        BringMainWindowToFront(window);
+        TryBringMainWindowToFront(window, TriggerSource.Hotkey);
+
         _ = window.ViewModel.OpenRandomFromBackgroundAsync();
+    }
+
+    // FR-4.7 的前台处理，按会话口径：Windows 与纯 X11 会话尝试把主窗口带到前台；Wayland 会话
+    // （含 X11 回退跑在 Wayland 上时）后台触发整段跳过——不发激活/映射请求，也不改变显示/最小化
+    // 状态，以免把用户切到 RandPlay 所在工作区。快捷键只在 Windows 注册，该来源恒为"尝试带到前台"。
+    private static void TryBringMainWindowToFront(Window window, TriggerSource source)
+    {
+        if (ForegroundPolicy.ShouldRequestActivation(PlatformInfo.IsWaylandSession, source))
+        {
+            BringMainWindowToFront(window);
+        }
     }
 
     // FR-4.7 的前台尝试：最小化时恢复、隐藏时显示，然后只 Activate，不强抢焦点。

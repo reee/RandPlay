@@ -43,7 +43,13 @@ internal static class StartupFailure
     {
         AppPaths paths = AppPathResolver.Resolve(options);
         CrashLog.Append(paths.CrashLogPath, exception);
+        return DescribeBody(paths, exception);
+    }
 
+    /// <summary>组装要显示的正文（<c>Error.UnexpectedBody</c> 含日志位置；文案表读不出时用英文兜底）。
+    /// 未处理异常的统一处理（DI-1）与启动失败窗口共用它。</summary>
+    public static string DescribeBody(AppPaths paths, Exception exception)
+    {
         try
         {
             string summary = LocalizationService.Instance.Format(LocKeys.ErrorUnexpectedBody, paths.CrashLogPath);

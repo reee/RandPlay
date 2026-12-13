@@ -24,6 +24,7 @@ incomplete, **fix the spec first, then write code**.
 | `docs/spec/parity-checklist.md` | Manual verification checklist |
 | `docs/spec/legacy-behavior.md`, `docs/spec/legacy-defects.md` | Historical records extracted from v1; the code they cite has been removed, so treat their paths as archival |
 | `docs/adr/` | Architecture decision records |
+| `docs/research/` | Research archives; the conclusions are adopted in whole or in part by the ADRs and the spec |
 
 ## Build and test
 
@@ -46,7 +47,8 @@ dotnet run --project src/RandPlay.App
 - The window backend is decided once at startup: Linux prefers the native Wayland
   backend with X11 fallback (`UsePlatformDetect().UseWaylandWithFallback()`), other platforms
   are untouched (see `docs/adr/0008-native-wayland-backend.md`, updating `0005`). UI code must
-  not fork on the backend.
+  not fork on the backend; forking on the desktop session type (Wayland vs. X11 session), as
+  spec FR-4.7 requires, is allowed.
 - After code changes, run the build and the tests yourself (the first two commands above) and
   iterate until they pass, warnings included; do not hand unverified code to the user.
 

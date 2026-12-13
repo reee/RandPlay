@@ -13,7 +13,7 @@ namespace RandPlay.Platform.Hotkeys;
 /// 参见 docs/research/global-shortcuts.md「Windows」一节。
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
+internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
 {
     // 应用可用的热键 id 范围是 0x0000–0xBFFF；本实例同一时刻只持有一条热键，固定用 1。
     private const int HotkeyId = 1;
