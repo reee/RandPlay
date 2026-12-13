@@ -3,12 +3,12 @@ namespace RandPlay.App.Startup;
 /// <summary>解析后的命令行（功能规格 §5.9）。命令行输出固定为英文（FR-9.7）。</summary>
 public sealed record CommandLineOptions
 {
-    // --open-random 的动作要等单实例与命令转发完成后才会生效，届时再写进用法说明（功能规格 FR-9.3）。
     public const string Usage =
         "Usage: randplay [options]\n"
         + "\n"
         + "Options:\n"
         + "  --data-dir <path>        Store settings and the index in this directory\n"
+        + "  --open-random            Open a random file (forwarded to the running instance)\n"
         + "  --version                Print the version and exit\n"
         + "  --help, -h, -?           Show this help and exit\n";
 

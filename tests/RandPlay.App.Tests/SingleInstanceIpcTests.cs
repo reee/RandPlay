@@ -1,0 +1,125 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using RandPlay.Core;
+using RandPlay.Platform.SingleInstance;
+using RandPlay.Tests;
+using Xunit;
+
+namespace RandPlay.App.Tests;
+
+/// <summary>握手协议的编解码（功能规格 FR-9.3）。</summary>
+public sealed class InstanceProtocolTests
+{
+    [Theory]
+    [InlineData(InstanceAction.Activate, InstanceProtocol.ActivateCommand)]
+    [InlineData(InstanceAction.OpenRandom, InstanceProtocol.OpenRandomCommand)]
+    public void Encode_UsesActionNamesFromTheSpec(InstanceAction action, string command)
+        => Assert.Equal(command, InstanceProtocol.Encode(action));
+
+    [Theory]
+    [InlineData(InstanceProtocol.ActivateCommand, InstanceAction.Activate)]
+    [InlineData(InstanceProtocol.OpenRandomCommand, InstanceAction.OpenRandom)]
+    public void TryDecode_KnownActions(string line, InstanceAction expected)
+    {
+        Assert.True(InstanceProtocol.TryDecode(line, out InstanceAction actual));
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("ACTIVATE")]
+    [InlineData("open-random extra")]
+    [InlineData("shutdown")]
+    public void TryDecode_UnknownLines(string? line)
+        => Assert.False(InstanceProtocol.TryDecode(line, out _));
+}
+
+/// <summary>命名管道 IPC：转发成功、无监听超时、连接但不应答超时（FR-9.2、FR-9.4）。</summary>
+public sealed class SingleInstanceIpcTests
+{
+    private static string UniquePipeName() => "RandPlayTest." + Guid.NewGuid().ToString("N");
+
+    [Fact]
+    public async Task Forward_LiveServer_ReceivesActionAndAcks()
+    {
+        string pipeName = UniquePipeName();
+        using NamedPipeInstanceServer server = new(pipeName);
+        var received = new TaskCompletionSource<InstanceAction>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.ActionReceived += action => received.TrySetResult(action);
+        server.Start();
+
+        ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.OpenRandom, TimeSpan.FromSeconds(10));
+
+        Assert.Equal(ForwardResult.Forwarded, result);
+        InstanceAction action = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(InstanceAction.OpenRandom, action);
+    }
+
+    [Fact]
+    public void Forward_NoListener_UnresponsiveOnlyAfterTimeout()
+    {
+        var timeout = TimeSpan.FromMilliseconds(600);
+        var stopwatch = Stopwatch.StartNew();
+
+        ForwardResult result = InstanceForwarder.Forward(UniquePipeName(), InstanceAction.Activate, timeout);
+
+        Assert.Equal(ForwardResult.Unresponsive, result);
+        // 注入的超时是硬上限的语义来源：没到超时不提前判无应答（FR-9.4）。
+        Assert.True(stopwatch.Elapsed >= timeout, $"returned after {stopwatch.Elapsed}");
+    }
+
+    [Fact]
+    public void Forward_ServerAcceptsButNeverAcks_Unresponsive()
+    {
+        string pipeName = UniquePipeName();
+        using var silentServer = new NamedPipeServerStream(
+            pipeName, PipeDirection.InOut, maxNumberOfServerInstances: 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await silentServer.WaitForConnectionAsync();
+                // 接受连接但始终不应答。
+                await Task.Delay(TimeSpan.FromSeconds(10));
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+            }
+        });
+
+        ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromMilliseconds(600));
+
+        Assert.Equal(ForwardResult.Unresponsive, result);
+    }
+
+    [Fact]
+    public void Lock_SecondAcquireFailsWhileHeld()
+    {
+        using TestDirectory directory = TestDirectory.Create();
+        AppPaths paths = AppPaths.Resolve("randplay-tests", directory.Root, directory.Root);
+
+        using ISingleInstanceLock first = SingleInstanceFactory.CreateLock(paths);
+        Assert.True(first.TryAcquire());
+
+        using ISingleInstanceLock second = SingleInstanceFactory.CreateLock(paths);
+        Assert.False(second.TryAcquire());
+
+        // 同一实例重复申请仍然成功。
+        Assert.True(first.TryAcquire());
+    }
+
+    [Fact]
+    public void Lock_AfterReleaseAcquireSucceeds()
+    {
+        using TestDirectory directory = TestDirectory.Create();
+        AppPaths paths = AppPaths.Resolve("randplay-tests", directory.Root, directory.Root);
+
+        ISingleInstanceLock first = SingleInstanceFactory.CreateLock(paths);
+        Assert.True(first.TryAcquire());
+        first.Dispose();
+
+        using ISingleInstanceLock second = SingleInstanceFactory.CreateLock(paths);
+        Assert.True(second.TryAcquire());
+    }
+}
