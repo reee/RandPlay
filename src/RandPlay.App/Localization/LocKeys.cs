@@ -54,6 +54,7 @@ internal static class LocKeys
     public const string ErrorHotkeyInvalid = "Error.HotkeyInvalid";
     public const string ErrorHotkeyConflict = "Error.HotkeyConflict";
     public const string ErrorHotkeyFailed = "Error.HotkeyFailed";
+    public const string ErrorInstanceUnresponsive = "Error.InstanceUnresponsive";
     public const string ErrorUnexpectedTitle = "Error.UnexpectedTitle";
     public const string ErrorUnexpectedBody = "Error.UnexpectedBody";
 
@@ -68,6 +69,7 @@ internal static class LocKeys
     public const string SettingsHotkeyNotSet = "Settings.Hotkey.NotSet";
     public const string SettingsShortcutExternalCopy = "Settings.Shortcut.External.Copy";
     public const string SettingsShortcutExternalConfigMissing = "Settings.Shortcut.External.ConfigMissing";
+    public const string SettingsShortcutExternalCopyFailed = "Settings.Shortcut.External.CopyFailed";
 
     // 状态栏的快捷键区（§7.1、FR-8.18）：按平台与注册状态选取。
     public const string StatusHotkeyActive = "Status.HotkeyActive";

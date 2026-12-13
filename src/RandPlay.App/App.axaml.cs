@@ -59,9 +59,28 @@ public partial class App : Application
             }
 
             // FR-9.2：第二个进程转来动作时，把主窗口带到前台并执行动作。
+            // FR-9.4：ok 只有在界面线程真正受理动作后才回——返回的 Task 等 Post 排入界面线程队列、
+            // 回调执行完才完成；界面线程挂死排不到队列时不回应答，转发方按超时判无应答。
             if (SingleInstanceHost.Server is { } server)
             {
-                server.ActionReceived += action => Dispatcher.UIThread.Post(() => OnInstanceAction(desktop, action));
+                server.ActionReceived += action =>
+                {
+                    var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        try
+                        {
+                            OnInstanceAction(desktop, action);
+                        }
+                        catch (Exception)
+                        {
+                            // 动作执行失败不影响活性判定：界面线程已受理并执行（FR-4.6 后台失败只进状态栏）。
+                        }
+
+                        accepted.TrySetResult();
+                    });
+                    return accepted.Task;
+                };
             }
         }
 

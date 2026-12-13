@@ -101,13 +101,24 @@ public partial class SettingsWindow : Window
         }
     }
 
-    // 复制片段到剪贴板，成功后短暂显示"已复制"（功能规格 FR-8.16）。
+    // 复制片段到剪贴板，只有写入成功才短暂显示"已复制"；剪贴板不可用或写入异常时不显示反馈，
+    // 走对话框既有的错误横幅（FR-8.16）。async void 里的异常不会被外部观察，必须就地捕获。
     private async void OnCopySnippetClick(object? sender, RoutedEventArgs e)
     {
-        IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is not null)
+        try
         {
+            IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is null)
+            {
+                throw new InvalidOperationException("The clipboard is not available for this window.");
+            }
+
             await clipboard.SetTextAsync(_viewModel.ExternalSnippet);
+        }
+        catch (Exception exception)
+        {
+            _viewModel.ReportCopySnippetFailed(exception.Message);
+            return;
         }
 
         _viewModel.BeginCopyFeedback();

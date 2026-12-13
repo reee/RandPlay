@@ -32,8 +32,8 @@ internal static class HotkeyRecording
     /// <param name="held">按下该键时已按住的修饰键。</param>
     public static Outcome Classify(string keyName, HotkeyModifiers held)
     {
-        // Esc 一律取消录制，无论是否带修饰键（FR-8.4）。
-        if (keyName == "Escape")
+        // 不带修饰键的 Esc 取消录制；带修饰键的 Esc 作为普通键参与组合（FR-8.4）。
+        if (keyName == "Escape" && held == HotkeyModifiers.None)
         {
             return Outcome.Cancel;
         }

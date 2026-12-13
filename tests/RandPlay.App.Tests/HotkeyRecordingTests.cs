@@ -10,11 +10,16 @@ namespace RandPlay.App.Tests;
 /// </summary>
 public sealed class HotkeyRecordingTests
 {
+    [Fact]
+    public void EscapeAlone_CancelsRecording()
+        => Assert.Equal(HotkeyRecording.Outcome.Cancel, HotkeyRecording.Classify("Escape", HotkeyModifiers.None));
+
+    // 带修饰键的 Esc 作为普通键参与组合，规范键名为 Escape（FR-8.4）。
     [Theory]
-    [InlineData("Escape", HotkeyModifiers.None)]
-    [InlineData("Escape", HotkeyModifiers.Control)]
-    public void Escape_AlwaysCancelsRecording(string keyName, HotkeyModifiers held)
-        => Assert.Equal(HotkeyRecording.Outcome.Cancel, HotkeyRecording.Classify(keyName, held));
+    [InlineData(HotkeyModifiers.Control)]
+    [InlineData(HotkeyModifiers.Control | HotkeyModifiers.Shift)]
+    public void EscapeWithAModifier_IsAComboNotACancel(HotkeyModifiers held)
+        => Assert.Equal(HotkeyRecording.Outcome.Complete, HotkeyRecording.Classify("Escape", held));
 
     [Theory]
     [InlineData("Back")]
@@ -58,6 +63,7 @@ public sealed class HotkeyRecordingTests
     [Theory]
     [InlineData("Enter", "Return")]
     [InlineData("Return", "Return")]
+    [InlineData("Escape", "Escape")]
     [InlineData("Space", "Space")]
     [InlineData("PageUp", "PageUp")]
     [InlineData("A", "A")]
