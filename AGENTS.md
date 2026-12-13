@@ -45,7 +45,8 @@ dotnet run --project src/RandPlay.App
   need the repository checkout.
 - The window backend is selected automatically by Avalonia on every platform; there is no
   backend switch (see `docs/adr/0005-unified-ui-backend.md`).
-- After code changes, do not compile or run tests yourself — ask the user to run the build.
+- After code changes, run the build and the tests yourself (the first two commands above) and
+  iterate until they pass, warnings included; do not hand unverified code to the user.
 
 ## Architecture
 
