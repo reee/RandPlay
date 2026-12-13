@@ -4,7 +4,6 @@ using RandPlay.App.ViewModels;
 using RandPlay.Core;
 using RandPlay.Core.Settings;
 using RandPlay.Platform.Hotkeys;
-using RandPlay.Platform.Launching;
 using RandPlay.Tests;
 using Xunit;
 
@@ -383,8 +382,7 @@ public sealed class SettingsViewModelTests : IDisposable
             settings,
             LocalizationService.Instance,
             new RecordingPickers(pickedFolder, pickerError),
-            new HotkeyService(new FakeHotkeyHandler()),
-            new StubLauncher());
+            new HotkeyService(new FakeHotkeyHandler()));
 
     // 需要驱动注册结果（冲突 / 失败）时用这条：同时返回服务与假处理器。
     private (SettingsViewModel ViewModel, HotkeyService Hotkey, FakeHotkeyHandler Handler) CreateWithHotkey(
@@ -396,8 +394,7 @@ public sealed class SettingsViewModelTests : IDisposable
             settings,
             LocalizationService.Instance,
             new RecordingPickers(),
-            hotkey,
-            new StubLauncher()), hotkey, handler);
+            hotkey), hotkey, handler);
     }
 
     private SettingsService CreateSettings(AppSettings? initial = null)
@@ -537,13 +534,6 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         public Task<string?> PickFolderAsync(string? startDirectory, string title)
             => error is null ? Task.FromResult(result) : Task.FromException<string?>(error);
-    }
-
-    private sealed class StubLauncher : ILauncher
-    {
-        public LaunchResult OpenFile(string path) => LaunchResult.Ok;
-
-        public LaunchResult OpenContainingFolder(string path) => LaunchResult.Ok;
     }
 
     private sealed class FakeHotkeyHandler : IGlobalHotkeyHandler

@@ -117,10 +117,6 @@
         <Button HorizontalAlignment="Left" MinWidth="120"
                 Content="{Binding CopyButtonText, Mode=OneWay}" Click="OnCopySnippetClick" />
       </StackPanel>
-      <!-- 打开 niri 配置（仅 niri，FR-8.17）。 -->
-      <Button HorizontalAlignment="Left" MinWidth="120" IsVisible="{Binding IsNiri}"
-              Content="{loc:LocExtension Key=Settings.Shortcut.External.OpenConfig}"
-              Command="{Binding OpenNiriConfigCommand}" />
     </StackPanel>
 
     <!-- 校验或保存失败时说明原因，对话框保持打开（功能规格 DR-4、§7.3）。 -->

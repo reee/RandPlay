@@ -68,7 +68,6 @@ internal static class LocKeys
     public const string SettingsHotkeyRecording = "Settings.Hotkey.Recording";
     public const string SettingsHotkeyNotSet = "Settings.Hotkey.NotSet";
     public const string SettingsShortcutExternalCopy = "Settings.Shortcut.External.Copy";
-    public const string SettingsShortcutExternalConfigMissing = "Settings.Shortcut.External.ConfigMissing";
     public const string SettingsShortcutExternalCopyFailed = "Settings.Shortcut.External.CopyFailed";
 
     // 状态栏的快捷键区（§7.1、FR-8.18）：按平台与注册状态选取。

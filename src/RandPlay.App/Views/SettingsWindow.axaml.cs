@@ -26,8 +26,7 @@ public partial class SettingsWindow : Window
             services.Settings,
             services.Localization,
             new StorageProviderPickers(this),
-            services.Hotkey,
-            services.Launcher);
+            services.Hotkey);
         _viewModel.Applied += (_, _) => Close();
         DataContext = _viewModel;
 

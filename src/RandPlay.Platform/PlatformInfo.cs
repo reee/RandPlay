@@ -21,22 +21,4 @@ public static class PlatformInfo
 
     /// <summary>按当前进程的环境变量判定是否在 niri 下。</summary>
     public static bool IsNiriDesktop => IsNiri(Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"));
-
-    /// <summary>
-    /// niri 配置文件路径（功能规格 FR-8.17）：<c>$XDG_CONFIG_HOME/niri/config.kdl</c>，
-    /// 未设置 <c>XDG_CONFIG_HOME</c> 时用 <c>~/.config</c>。
-    /// </summary>
-    public static string NiriConfigPath
-    {
-        get
-        {
-            string? configDirectory = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-            if (string.IsNullOrEmpty(configDirectory))
-            {
-                configDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
-            }
-
-            return Path.Combine(configDirectory, "niri", "config.kdl");
-        }
-    }
 }
