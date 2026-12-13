@@ -2,6 +2,7 @@ using Avalonia;
 using RandPlay.App.Startup;
 using RandPlay.Core;
 using RandPlay.Platform;
+using RandPlay.Platform.SingleInstance;
 
 namespace RandPlay.App;
 
@@ -38,6 +39,20 @@ internal static class Program
             return 0;
         }
 
+        // 启动序列第 2–3 步：确定数据目录，再做单实例检查（§8.2、§5.9）。
+        AppPaths paths = AppPathResolver.Resolve(options);
+        ISingleInstanceLock instanceLock = SingleInstanceFactory.CreateLock(paths);
+        if (!instanceLock.TryAcquire())
+        {
+            // FR-9.2：已有实例在运行——把本次的动作转发给它，立即退出，不启动界面。
+            return InstanceHandoff.ForwardToRunningInstance(paths, options);
+        }
+
+        // 本进程是运行中的实例：启动 IPC 服务接收后续进程转来的动作，退出时一并关闭（§8.3）。
+        ISingleInstanceServer instanceServer = SingleInstanceFactory.CreateServer(paths);
+        instanceServer.Start();
+        SingleInstanceHost.Attach(instanceLock, instanceServer);
+
         StartupOptions.Parsed = options;
 
         try
@@ -46,6 +61,7 @@ internal static class Program
         }
         catch (Exception exception)
         {
+            SingleInstanceHost.Shutdown();
             StartupFailure.ReportWithoutUserInterface(options, exception);
             return StartupFailure.ExitCode;
         }

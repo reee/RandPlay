@@ -38,6 +38,13 @@ public partial class MainWindow : Window
 
         // 启动序列第 6 步：载入索引并判定状态（功能规格 §8.2）。
         await ViewModel.InitializeAsync();
+
+        // 启动序列第 8 步：带 --open-random 启动且本进程就是运行中的实例时，
+        // 界面就绪后执行一次“打开随机文件”（功能规格 FR-9.5）。
+        if (StartupOptions.Parsed?.OpenRandom ?? false)
+        {
+            await ViewModel.OpenRandomCommand.ExecuteAsync();
+        }
     }
 
     protected override void OnClosed(EventArgs e)
