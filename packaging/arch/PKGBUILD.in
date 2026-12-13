@@ -16,9 +16,17 @@ sha256sums=('@SHA256_SOURCE@' '@SHA256_DESKTOP@' '@SHA256_ICON@')
 build() {
   cd "$pkgname-$pkgver"
 
+  # 必须指定 RID：无 RID 发布会把 NuGet 原生资产的全部平台（含 pdb）拷进产物，包体积膨胀十倍。
+  case "$CARCH" in
+    x86_64)  rid=linux-x64 ;;
+    aarch64) rid=linux-arm64 ;;
+    *) echo "不支持的架构：$CARCH" >&2; exit 1 ;;
+  esac
+
   # 依赖系统的 dotnet-runtime，只发布框架相关版本（功能规格 §11）。
   dotnet publish src/RandPlay.App/RandPlay.App.csproj \
     --configuration Release \
+    --runtime "$rid" \
     --self-contained false \
     --output "$srcdir/publish" \
     -p:DebugType=None \
