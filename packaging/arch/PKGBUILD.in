@@ -28,7 +28,7 @@ build() {
 
 check() {
   cd "$pkgname-$pkgver"
-  dotnet test RandPlay.sln --configuration Release
+  dotnet test --solution RandPlay.sln --configuration Release
 }
 
 package() {

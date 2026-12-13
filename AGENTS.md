@@ -29,7 +29,7 @@ incomplete, **fix the spec first, then write code**.
 
 ```
 dotnet build RandPlay.sln -c Release
-dotnet test RandPlay.sln
+dotnet test --solution RandPlay.sln
 dotnet run --project src/RandPlay.App
 ```
 
