@@ -52,7 +52,7 @@ public sealed class SingleInstanceIpcTests
         ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.OpenRandom, TimeSpan.FromSeconds(10));
 
         Assert.Equal(ForwardResult.Forwarded, result);
-        InstanceAction action = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        InstanceAction action = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(InstanceAction.OpenRandom, action);
     }
 
@@ -79,14 +79,14 @@ public sealed class SingleInstanceIpcTests
         {
             try
             {
-                await silentServer.WaitForConnectionAsync();
+                await silentServer.WaitForConnectionAsync(TestContext.Current.CancellationToken);
                 // 接受连接但始终不应答。
-                await Task.Delay(TimeSpan.FromSeconds(10));
+                await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             }
             catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
             {
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromMilliseconds(600));
 
