@@ -16,7 +16,13 @@ internal static class InstanceHandoff
     public static string UnresponsiveMessage => LocalizationService.Instance.EnglishText(LocKeys.ErrorInstanceUnresponsive);
 
     /// <param name="timeout">等待已有实例应答的时长；省略时为 5 秒（FR-9.4）。测试注入更短的值。</param>
-    public static int ForwardToRunningInstance(AppPaths paths, CommandLineOptions options, TimeSpan? timeout = null)
+    /// <param name="showUnresponsiveDialog">是否弹原生消息框。生产路径默认弹；无界面测试传 <c>false</c>
+    /// 关掉模态框——Windows 上它没人关，测试会挂起。</param>
+    public static int ForwardToRunningInstance(
+        AppPaths paths,
+        CommandLineOptions options,
+        TimeSpan? timeout = null,
+        bool showUnresponsiveDialog = true)
     {
         // FR-9.3：--open-random 转发“打开随机文件”；没有动作参数时只要求把窗口带到前台。
         InstanceAction action = options.OpenRandom ? InstanceAction.OpenRandom : InstanceAction.Activate;
@@ -33,8 +39,12 @@ internal static class InstanceHandoff
         ConsoleHelper.AttachToParentConsole();
         Console.Error.WriteLine($"randplay: {message}");
         // 桌面环境按键绑定启动的 CLI 没有控制台，stderr 无人可见；原生对话框是 FR-9.4 的
-        // “提示”对用户可达的必要手段，两种通道都要给。
-        NativeMessageBox.TryShowError(AppInfo.ProductName, message);
+        // “提示”对用户可达的必要手段，两种通道都要给（无界面测试经参数关掉对话框，stderr 始终保留）。
+        if (showUnresponsiveDialog)
+        {
+            NativeMessageBox.TryShowError(AppInfo.ProductName, message);
+        }
+
         return StartupFailure.ExitCode;
     }
 

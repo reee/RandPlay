@@ -62,8 +62,9 @@ public sealed class InstanceHandoffTests
         using ISingleInstanceLock instanceLock = SingleInstanceFactory.CreateLock(paths);
         Assert.True(instanceLock.TryAcquire());
 
+        // 无界面测试关掉原生消息框（Windows 上模态框无人关闭会挂起），stderr 输出不受影响。
         int exitCode = InstanceHandoff.ForwardToRunningInstance(
-            paths, CommandLineOptions.Parse(["--open-random"]), TimeSpan.FromMilliseconds(600));
+            paths, CommandLineOptions.Parse(["--open-random"]), TimeSpan.FromMilliseconds(600), showUnresponsiveDialog: false);
 
         Assert.Equal(1, exitCode);
     }
