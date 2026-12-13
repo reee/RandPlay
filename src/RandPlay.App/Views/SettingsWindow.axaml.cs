@@ -112,8 +112,8 @@ public partial class SettingsWindow : Window
 
         _viewModel.BeginCopyFeedback();
         DispatcherTimer.RunOnce(
-            TimeSpan.FromMilliseconds(CopyFeedbackMilliseconds),
-            () => _viewModel.EndCopyFeedback());
+            () => _viewModel.EndCopyFeedback(),
+            TimeSpan.FromMilliseconds(CopyFeedbackMilliseconds));
     }
 
     private static HotkeyModifiers ToModifiers(KeyModifiers keyModifiers)

@@ -30,7 +30,7 @@ public static class PlatformInfo
     {
         get
         {
-            string configDirectory = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            string? configDirectory = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
             if (string.IsNullOrEmpty(configDirectory))
             {
                 configDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");

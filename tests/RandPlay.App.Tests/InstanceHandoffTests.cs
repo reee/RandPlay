@@ -29,7 +29,7 @@ public sealed class InstanceHandoffTests
             paths, CommandLineOptions.Parse(["--open-random"]), TimeSpan.FromSeconds(10));
 
         Assert.Equal(0, exitCode);
-        InstanceAction action = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        InstanceAction action = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(InstanceAction.OpenRandom, action);
     }
 
@@ -48,7 +48,7 @@ public sealed class InstanceHandoffTests
             paths, CommandLineOptions.Parse([]), TimeSpan.FromSeconds(10));
 
         Assert.Equal(0, exitCode);
-        InstanceAction action = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        InstanceAction action = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(InstanceAction.Activate, action);
     }
 
@@ -73,8 +73,9 @@ public sealed class InstanceHandoffTests
         AppPaths paths, out TaskCompletionSource<InstanceAction> received)
     {
         ISingleInstanceServer server = SingleInstanceFactory.CreateServer(paths);
-        received = new TaskCompletionSource<InstanceAction>(TaskCreationOptions.RunContinuationsAsynchronously);
-        server.ActionReceived += action => received.TrySetResult(action);
+        TaskCompletionSource<InstanceAction> source = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.ActionReceived += action => source.TrySetResult(action);
+        received = source;
         server.Start();
         return server;
     }
