@@ -13,7 +13,7 @@
         WindowStartupLocation="CenterOwner">
 
   <!-- 功能规格 §7.3：标签位于控件上方；文件夹、类型与扩展名只作用于草稿，确定时一并应用；语言立即生效。
-       全局快捷键（功能规格 §5.8）尚未实现，界面上不预留位置。 -->
+       全局快捷键组见 §5.8：Windows 上是可录制的组，其它平台是 §5.8.4 的外部快捷键说明面板。 -->
   <StackPanel Margin="24,20,24,24" Spacing="20">
     <!-- 文件夹（功能规格 §5.1） -->
     <StackPanel Spacing="6">
@@ -74,6 +74,53 @@
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
+    </StackPanel>
+
+    <!-- 全局快捷键（功能规格 §5.8）：仅 Windows 提供应用内注册。 -->
+    <StackPanel Spacing="12" IsVisible="{Binding IsWindows}">
+      <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Hotkey.Group}" />
+      <CheckBox Content="{loc:LocExtension Key=Settings.Hotkey.Enable}"
+                IsChecked="{Binding HotkeyEnabled, Mode=TwoWay}" />
+      <!-- 当前快捷键 + 录制按钮；录制态下录制按钮隐藏，显示区改为 Settings.Hotkey.Recording（FR-8.3）。
+           未启用时录制按钮禁用（FR-8.6）。 -->
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Grid.Column="0" Classes="caption" VerticalAlignment="Center" Margin="0,0,8,0"
+                   Text="{loc:LocExtension Key=Settings.Hotkey.Current}" />
+        <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                   Text="{Binding HotkeyDisplayText, Mode=OneWay}" />
+        <Button Grid.Column="2" MinWidth="120" HorizontalAlignment="Right"
+                Content="{loc:LocExtension Key=Settings.Hotkey.Record}"
+                Command="{Binding RecordCommand}"
+                Click="OnRecordClick"
+                IsEnabled="{Binding HotkeyEnabled}"
+                IsVisible="{Binding !IsRecording}" />
+      </Grid>
+      <!-- 含 Win 键的组合提示（FR-8.13）。 -->
+      <TextBlock Classes="caption warning" TextWrapping="Wrap"
+                 Text="{loc:LocExtension Key=Settings.Hotkey.WinWarning}"
+                 IsVisible="{Binding ShowWinWarning}" />
+    </StackPanel>
+
+    <!-- 外部快捷键说明（功能规格 §5.8.4）：非 Windows。niri 显示专属说明与片段，其它环境显示通用说明。 -->
+    <StackPanel Spacing="12" IsVisible="{Binding !IsWindows}">
+      <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Hotkey.Group}" />
+      <StackPanel Spacing="6" IsVisible="{Binding IsNiri}">
+        <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Shortcut.External.Title}" />
+        <TextBlock Text="{loc:LocExtension Key=Settings.Shortcut.External.Explain}" TextWrapping="Wrap" />
+      </StackPanel>
+      <TextBlock Text="{loc:LocExtension Key=Settings.Shortcut.External.Generic}" TextWrapping="Wrap"
+                 IsVisible="{Binding !IsNiri}" />
+      <!-- 可一键复制的配置片段（FR-8.16）。 -->
+      <StackPanel Spacing="6">
+        <TextBox Classes="snippet" IsReadOnly="True" Text="{Binding ExternalSnippet, Mode=OneWay}"
+                 AutomationProperties.Name="{loc:LocExtension Key=Settings.Hotkey.Group}" />
+        <Button HorizontalAlignment="Left" MinWidth="120"
+                Content="{Binding CopyButtonText, Mode=OneWay}" Click="OnCopySnippetClick" />
+      </StackPanel>
+      <!-- 打开 niri 配置（仅 niri，FR-8.17）。 -->
+      <Button HorizontalAlignment="Left" MinWidth="120" IsVisible="{Binding IsNiri}"
+              Content="{loc:LocExtension Key=Settings.Shortcut.External.OpenConfig}"
+              Command="{Binding OpenNiriConfigCommand}" />
     </StackPanel>
 
     <!-- 校验或保存失败时说明原因，对话框保持打开（功能规格 DR-4、§7.3）。 -->

@@ -40,10 +40,11 @@ public partial class MainWindow : Window
         await ViewModel.InitializeAsync();
 
         // 启动序列第 8 步：带 --open-random 启动且本进程就是运行中的实例时，
-        // 界面就绪后执行一次“打开随机文件”（功能规格 FR-9.5）。
+        // 界面就绪后执行一次“打开随机文件”（功能规格 FR-9.5）。这是命令行后台触发，
+        // 失败只进状态栏（FR-4.6）。
         if (StartupOptions.Parsed?.OpenRandom ?? false)
         {
-            await ViewModel.OpenRandomCommand.ExecuteAsync();
+            await ViewModel.OpenRandomFromBackgroundAsync();
         }
     }
 
@@ -64,7 +65,7 @@ public partial class MainWindow : Window
 
     private async Task OpenSettingsAsync()
     {
-        var settings = new SettingsWindow(_services.Settings, _services.Localization);
+        var settings = new SettingsWindow(_services);
         await settings.ShowDialog(this);
     }
 

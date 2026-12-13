@@ -112,4 +112,10 @@
     <Setter Property="Margin" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
+
+  <!-- 外部快捷键说明里的只读代码片段（§5.8.4）：等宽字体便于阅读；颜色沿用主题默认（UI-7）。 -->
+  <Style Selector="TextBox.snippet">
+    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, monospace" />
+    <Setter Property="IsReadOnly" Value="True" />
+  </Style>
 </Styles>

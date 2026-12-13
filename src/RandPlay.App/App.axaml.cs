@@ -80,11 +80,13 @@ public partial class App : Application
 
         if (action == InstanceAction.OpenRandom)
         {
-            _ = window.ViewModel.OpenRandomCommand.ExecuteAsync();
+            // FR-4.6：命令行转发属于后台触发，失败只显示状态栏，不弹模态框。
+            _ = window.ViewModel.OpenRandomFromBackgroundAsync();
         }
     }
 
-    // FR-8.12：快捷键触发与点击“随机打开”走同一条命令；按 FR-4.7 先尝试把主窗口带到前台。
+    // FR-8.12：快捷键触发与点击“随机打开”行为一致；按 FR-4.7 先尝试把主窗口带到前台，
+    // 失败按 FR-4.6 只进状态栏（后台触发不弹模态框）。
     private static void OnHotkeyTriggered(IClassicDesktopStyleApplicationLifetime desktop)
     {
         if (desktop.MainWindow is not MainWindow window)
@@ -93,7 +95,7 @@ public partial class App : Application
         }
 
         BringMainWindowToFront(window);
-        _ = window.ViewModel.OpenRandomCommand.ExecuteAsync();
+        _ = window.ViewModel.OpenRandomFromBackgroundAsync();
     }
 
     // FR-4.7 的前台尝试：最小化时恢复、隐藏时显示，然后只 Activate，不强抢焦点。
