@@ -18,6 +18,7 @@ v1 在 Windows 上用 `RegisterHotKey` 注册全局快捷键。目标 Linux 环�
 2. 已有实例在运行时，新进程通过本地 IPC 把动作转交给它，然后退出。
 3. Linux 上的"全局快捷键"设置区改为说明面板：自动识别 niri，给出可直接复制的配置片段
    `Mod+R { spawn "randplay" "--open-random"; }`，并可一键打开配置文件。
+   （修订 2026-12-13：不再提供"打开配置"按钮——Wayland 下各合成器的绑定入口均由用户自行掌握，见规格 FR-8.17 现行版本。）
 4. Windows 仍使用 `RegisterHotKey`（带 `MOD_NOREPEAT`）。
 5. 不实现 X11 的 `XGrabKey`，也不接入 GlobalShortcuts 门户。
 

@@ -5,7 +5,6 @@ using RandPlay.App.Services;
 using RandPlay.Core;
 using RandPlay.Core.Settings;
 using RandPlay.Platform;
-using RandPlay.Platform.Launching;
 
 namespace RandPlay.App.ViewModels;
 
@@ -21,7 +20,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly LocalizationService _localization;
     private readonly IFilePickers _pickers;
     private readonly HotkeyService _hotkey;
-    private readonly ILauncher _launcher;
 
     // 快捷键草稿：只在 Windows 上编辑；其它平台保持与已保存值一致，确定时不会触发重注册。
     private HotkeyModifiers _draftModifiers;
@@ -58,14 +56,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SettingsService settings,
         LocalizationService localization,
         IFilePickers pickers,
-        HotkeyService hotkey,
-        ILauncher launcher)
+        HotkeyService hotkey)
     {
         _settings = settings;
         _localization = localization;
         _pickers = pickers;
         _hotkey = hotkey;
-        _launcher = launcher;
 
         FileTypes =
         [
@@ -352,25 +348,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>复制片段失败（FR-8.16）：不显示"已复制"，在对话框底部的错误横幅说明原因。</summary>
     public void ReportCopySnippetFailed(string reason)
         => ErrorMessage = _localization.Format(LocKeys.SettingsShortcutExternalCopyFailed, reason);
-
-    /// <summary>用系统默认程序打开 niri 配置；文件不存在时提示 ConfigMissing（FR-8.17）。</summary>
-    [RelayCommand]
-    private void OpenNiriConfig()
-    {
-        string path = PlatformInfo.NiriConfigPath;
-        if (!File.Exists(path))
-        {
-            ErrorMessage = _localization.Format(LocKeys.SettingsShortcutExternalConfigMissing, path);
-            return;
-        }
-
-        ErrorMessage = string.Empty;
-        LaunchResult result = _launcher.OpenFile(path);
-        if (!result.Success && result.Failure != LaunchFailure.Cancelled)
-        {
-            ErrorMessage = _localization.Format(LocKeys.ErrorLaunchFailed, result.Error ?? path);
-        }
-    }
 
     /// <summary>
     /// 是否需要在"确定"时调用 <c>TryApply</c>（FR-8.9、FR-8.10）：启用状态一变（含禁用需要注销），

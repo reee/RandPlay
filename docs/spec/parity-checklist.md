@@ -136,7 +136,6 @@ T/
 | P-G11 | niri 面板 | 设置对话框显示 niri 说明与配置片段 | 目测 | niri |
 | P-G12 | 复制片段 | 剪贴板内容与显示一致 | 粘贴检查 | niri |
 | P-G13 | niri 绑定生效 | 在 `config.kdl` 加入片段后按 `Mod+R` 触发打开随机文件 | 配置后按键 | niri |
-| P-G14 | 打开 niri 配置 | 用默认编辑器打开 `~/.config/niri/config.kdl` | 点击 | niri |
 | P-G15 | 状态栏 | 显示 `Status.ExternalShortcut` | 目测 | niri |
 
 ## H. 单实例与数据

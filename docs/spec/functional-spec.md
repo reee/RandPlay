@@ -257,7 +257,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
   ```
 
   复制成功后在按钮上短暂显示"已复制"（`Common.Copied`）；只有写入剪贴板成功才显示，剪贴板不可用或写入异常时不得显示，改在对话框错误横幅提示 `Settings.Shortcut.External.CopyFailed`。其他环境下片段为命令 `randplay --open-random`。
-- **FR-8.17** niri 环境下面板提供"打开 niri 配置"按钮（`Settings.Shortcut.External.OpenConfig`）：用系统默认程序打开 `~/.config/niri/config.kdl`；文件不存在时提示 `Settings.Shortcut.External.ConfigMissing`。
+- **FR-8.17** 面板不提供打开桌面配置的按钮：各 Wayland 合成器的快捷键都要由用户在各自的配置中绑定，入口由用户自行掌握。
 - **FR-8.18** Linux 上状态栏的快捷键位置显示 `Status.ExternalShortcut`（niri）或不显示。
 
 ### 5.9 单实例与命令行
@@ -690,9 +690,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | `Settings.Shortcut.External.Title` | 在 niri 中设置快捷键 | Set up a shortcut in niri |
 | `Settings.Shortcut.External.Explain` | 当前桌面运行在 Wayland 上，应用无法自行注册全局快捷键。请在 niri 配置的 binds 段中添加下面这一行，按键可以改成你喜欢的组合。 | This desktop runs on Wayland, where apps cannot register global shortcuts. Add the line below to the binds section of your niri config, changing the key to whatever you like. |
 | `Settings.Shortcut.External.Copy` | 复制配置片段 | Copy snippet |
-| `Settings.Shortcut.External.OpenConfig` | 打开 niri 配置 | Open niri config |
-| `Settings.Shortcut.External.Generic` | 当前桌面不支持应用内注册全局快捷键。你可以为下面的命令绑定按键： | This desktop does not support app-registered global shortcuts. Bind a key to this command instead: |
-| `Settings.Shortcut.External.ConfigMissing` | 未找到 niri 配置文件：{0} | niri config not found: {0} |
+| `Settings.Shortcut.External.Generic` | 当前桌面不支持应用内注册全局快捷键（Wayland 下所有合成器都是如此）。请为你的窗口管理器或合成器绑定下面的命令： | This desktop does not support app-registered global shortcuts (this is true of every Wayland compositor). Bind the command below in your window manager or compositor: |
 | `Settings.Shortcut.External.CopyFailed` | 复制配置片段失败：{0} | Failed to copy the snippet: {0} |
 
 ### 状态栏、对话框与其他
