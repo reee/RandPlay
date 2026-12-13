@@ -1,8 +1,10 @@
 using RandPlay.App.Localization;
+using RandPlay.App.Services;
 using RandPlay.Core;
 using RandPlay.Core.Indexing;
 using RandPlay.Core.Settings;
 using RandPlay.Platform;
+using RandPlay.Platform.Hotkeys;
 using RandPlay.Platform.Launching;
 
 namespace RandPlay.App.Startup;
@@ -19,7 +21,8 @@ public sealed class AppServices
         LocalizationService localization,
         IndexService index,
         RecentFiles recentFiles,
-        ILauncher launcher)
+        ILauncher launcher,
+        HotkeyService hotkey)
     {
         Paths = paths;
         Settings = settings;
@@ -27,6 +30,7 @@ public sealed class AppServices
         Index = index;
         RecentFiles = recentFiles;
         Launcher = launcher;
+        Hotkey = hotkey;
     }
 
     public AppPaths Paths { get; }
@@ -42,6 +46,9 @@ public sealed class AppServices
     public RecentFiles RecentFiles { get; }
 
     public ILauncher Launcher { get; }
+
+    /// <summary>全局快捷键的注册与触发（功能规格 §5.8.3）。退出时随应用一起注销（FR-8.14）。</summary>
+    public HotkeyService Hotkey { get; }
 
     public static AppServices Create(CommandLineOptions options)
         => Create(AppPathResolver.Resolve(options));
@@ -61,6 +68,7 @@ public sealed class AppServices
             localization,
             new IndexService(paths.IndexPath),
             new RecentFiles(),
-            launcher ?? LauncherFactory.Create());
+            launcher ?? LauncherFactory.Create(),
+            new HotkeyService(HotkeyFactory.Create()));
     }
 }

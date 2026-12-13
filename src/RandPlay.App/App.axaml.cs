@@ -39,6 +39,18 @@ public partial class App : Application
             try
             {
                 Services = AppServices.Create(options);
+
+                // FR-8.8（启动序列第 6 步）：已启用且已设置时注册全局快捷键（非 Windows 为空操作）。
+                // 失败不弹窗，状态变化由状态栏的快捷键区显示（FR-8.8）。
+                Services.Hotkey.TryApply(Services.Settings.Current.Hotkey);
+
+                // FR-8.14 / §8.3：退出时注销快捷键。
+                desktop.Exit += (_, _) => Services.Hotkey.Dispose();
+
+                // FR-8.12：触发后与点击“打开随机文件”完全相同；与后台触发一样先尝试把主窗口
+                // 带到前台（FR-4.7）。事件来自平台层的监听线程，切回界面线程再执行。
+                Services.Hotkey.Triggered += (_, _) => Dispatcher.UIThread.Post(() => OnHotkeyTriggered(desktop));
+
                 desktop.MainWindow = new MainWindow(Services);
             }
             catch (Exception exception)
@@ -59,11 +71,34 @@ public partial class App : Application
     // FR-9.2。与 FR-4.7 相同的 Wayland 防抢焦点约束：只做恢复与激活，不强抢焦点，合成器拒绝也不报错。
     private static void OnInstanceAction(IClassicDesktopStyleApplicationLifetime desktop, InstanceAction action)
     {
-        if (desktop.MainWindow is not { } window)
+        if (desktop.MainWindow is not MainWindow window)
         {
             return;
         }
 
+        BringMainWindowToFront(window);
+
+        if (action == InstanceAction.OpenRandom)
+        {
+            _ = window.ViewModel.OpenRandomCommand.ExecuteAsync();
+        }
+    }
+
+    // FR-8.12：快捷键触发与点击“随机打开”走同一条命令；按 FR-4.7 先尝试把主窗口带到前台。
+    private static void OnHotkeyTriggered(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        if (desktop.MainWindow is not MainWindow window)
+        {
+            return;
+        }
+
+        BringMainWindowToFront(window);
+        _ = window.ViewModel.OpenRandomCommand.ExecuteAsync();
+    }
+
+    // FR-4.7 的前台尝试：最小化时恢复、隐藏时显示，然后只 Activate，不强抢焦点。
+    private static void BringMainWindowToFront(Window window)
+    {
         if (window.WindowState == WindowState.Minimized)
         {
             window.WindowState = WindowState.Normal;
@@ -75,11 +110,6 @@ public partial class App : Application
         }
 
         window.Activate();
-
-        if (action == InstanceAction.OpenRandom && window is MainWindow mainWindow)
-        {
-            _ = mainWindow.ViewModel.OpenRandomCommand.ExecuteAsync();
-        }
     }
 
     // 功能规格 OP-1：界面框架已经可用时，用一个窗口把失败原因摆给用户看，而不是静默退出。
