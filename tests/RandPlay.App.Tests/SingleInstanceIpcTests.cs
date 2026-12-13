@@ -74,32 +74,10 @@ public sealed class SingleInstanceIpcTests
         Assert.True(stopwatch.Elapsed >= timeout, $"returned after {stopwatch.Elapsed}");
     }
 
-    [Fact]
-    public void Forward_ServerAcceptsButNeverAcks_Unresponsive()
-    {
-        string pipeName = UniquePipeName();
-        using var silentServer = new NamedPipeServerStream(
-            pipeName, PipeDirection.InOut, maxNumberOfServerInstances: 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await silentServer.WaitForConnectionAsync(TestContext.Current.CancellationToken);
-                // 接受连接但始终不应答。
-                await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-            }
-            catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
-            {
-            }
-        }, TestContext.Current.CancellationToken);
-
-        ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromMilliseconds(600));
-
-        Assert.Equal(ForwardResult.Unresponsive, result);
-    }
-
     // FR-9.4 活性判定的实质：ok 必须等动作被界面侧受理（处理器 Task 完成）后才写。
     // 处理器永不完成（模拟界面线程挂死）时，即使管道与握手都在，也按无应答处理。
+    // 这条用例同时覆盖“服务器接受连接但始终不应答”：用真实服务器 + 永不完成的处理器，
+    // 不再保留会与客户端后台释放互相等待的裸 NamedPipeServerStream 实现（Windows 上会死锁）。
     [Fact]
     public void Forward_HandlerTaskNeverCompletes_Unresponsive()
     {
