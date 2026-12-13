@@ -45,10 +45,11 @@ public static class InstanceForwarder
         using NamedPipeClientStream pipe = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         pipe.Connect((int)Math.Clamp(remaining.TotalMilliseconds, 1, int.MaxValue));
 
-        using var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = true };
-        writer.WriteLine(InstanceProtocol.Encode(action));
+        // 直接往管道写 UTF-8 字节：不用 StreamWriter 包装，避免它在管道已关闭后才随作用域 Dispose 补刷缓冲而抛异常。
+        pipe.Write(Encoding.UTF8.GetBytes(InstanceProtocol.Encode(action) + "\n"));
 
-        using var reader = new StreamReader(pipe);
+        // leaveOpen：读取器不接管管道，关闭只由上面的 using（客户端流）负责一次。
+        using var reader = new StreamReader(pipe, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
         Task<string?> acknowledgement = reader.ReadLineAsync();
         if (!acknowledgement.Wait(remaining))
         {
