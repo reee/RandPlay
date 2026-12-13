@@ -50,23 +50,32 @@ public static class InstanceForwarder
 
         // leaveOpen：读取器不接管管道，关闭只由上面的 using（客户端流）负责一次。
         using var reader = new StreamReader(pipe, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
-        Task<string?> acknowledgement = reader.ReadLineAsync();
+
+        // 释放管道之前必须先取消挂起的读：Windows 上 NamedPipeClientStream 的同步 Dispose
+        // 会等待进行中的异步读——对端不应答时读永不完成，整个 Forward 就挂死在离开作用域处。
+        using var readCancellation = new CancellationTokenSource();
+        Task<string?> acknowledgement = reader.ReadLineAsync(readCancellation.Token).AsTask();
         bool answered;
         try
         {
             answered = acknowledgement.Wait(remaining);
         }
         catch (AggregateException aggregate)
-            when (aggregate.Flatten().InnerExceptions.All(e => e is IOException or TimeoutException or UnauthorizedAccessException or ObjectDisposedException))
+            when (aggregate.Flatten().InnerExceptions.All(e => e is IOException or TimeoutException or UnauthorizedAccessException or ObjectDisposedException or OperationCanceledException))
         {
             // 等待应答期间连接中断（例如对端恰在收尾时断开）：动作已发出、不重试，按无应答处理（FR-9.4），
-            // 不让异常逃逸出 Forward 崩溃第二个 CLI 进程。
+            // 不让异常逃逸出 Forward 崩溃第二个 CLI 进程。取消并观察读任务后再离开 using（管道）。
+            readCancellation.Cancel();
+            _ = acknowledgement.ContinueWith(
+                task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
             return ForwardResult.Unresponsive;
         }
 
         if (!answered)
         {
-            // 超时后管道随作用域关闭，进行中的读会因此失败；结果已定，观察掉这个异常避免其未观察。
+            // 超时：先取消挂起的读再返回 Unresponsive——不同步等待读完成，
+            // 也不让结果已定的读以未观察异常收场（观察掉它）。
+            readCancellation.Cancel();
             _ = acknowledgement.ContinueWith(
                 task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
             return ForwardResult.Unresponsive;
