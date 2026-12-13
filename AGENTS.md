@@ -43,8 +43,10 @@ dotnet run --project src/RandPlay.App
 - `RandPlay.App.Tests` also checks the sources themselves: every locale key referenced from code
   or XAML exists, and both locale files match the spec's string table word for word. Those tests
   need the repository checkout.
-- The window backend is selected automatically by Avalonia on every platform; there is no
-  backend switch (see `docs/adr/0005-unified-ui-backend.md`).
+- The window backend is decided once at startup: Linux prefers the native Wayland
+  backend with X11 fallback (`UsePlatformDetect().UseWaylandWithFallback()`), other platforms
+  are untouched (see `docs/adr/0008-native-wayland-backend.md`, updating `0005`). UI code must
+  not fork on the backend.
 - After code changes, run the build and the tests yourself (the first two commands above) and
   iterate until they pass, warnings included; do not hand unverified code to the user.
 
