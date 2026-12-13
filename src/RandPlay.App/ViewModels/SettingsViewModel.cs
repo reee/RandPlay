@@ -198,6 +198,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         // FR-8.9：只有快捷键变化、或由禁用变启用（以及由启用变禁用需要注销）时才重新注册。
         // 注册失败不得保存新值，对话框保持打开并说明原因；服务已把旧的注册恢复回去。
+        // currentHotkey 是注册前的旧值快照：保存失败时回滚注册的基准（Update 失败后内存值可能已变，不能回读）。
         HotkeySettings currentHotkey = _settings.Current.Hotkey;
         HotkeySettings draftHotkey = new()
         {
@@ -205,7 +206,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             Modifiers = _draftModifiers,
             Key = _draftKey,
         };
-        if (ShouldReapplyHotkey(currentHotkey, draftHotkey))
+        bool hotkeyReapplied = ShouldReapplyHotkey(currentHotkey, draftHotkey);
+        if (hotkeyReapplied)
         {
             HotkeyApplyOutcome outcome = _hotkey.TryApply(draftHotkey);
             if (outcome != HotkeyApplyOutcome.Applied)
@@ -234,6 +236,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _localization.ApplySetting(_settings.Current.Language);
         if (saveError is not null)
         {
+            // 文件里仍是旧值：把已成功的注册回滚到保存前的快捷键，避免注册态与持久化分叉。
+            // 回滚基准用注册前的快照，Update 失败时内存里的 currentHotkey 已被换成草稿。
+            if (hotkeyReapplied)
+            {
+                _hotkey.TryApply(currentHotkey);
+            }
+
             ErrorMessage = _localization.Format(LocKeys.ErrorSettingsSaveFailed, saveError.Message);
             return;
         }
@@ -339,6 +348,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _copyDone = false;
         OnPropertyChanged(nameof(CopyButtonText));
     }
+
+    /// <summary>复制片段失败（FR-8.16）：不显示"已复制"，在对话框底部的错误横幅说明原因。</summary>
+    public void ReportCopySnippetFailed(string reason)
+        => ErrorMessage = _localization.Format(LocKeys.SettingsShortcutExternalCopyFailed, reason);
 
     /// <summary>用系统默认程序打开 niri 配置；文件不存在时提示 ConfigMissing（FR-8.17）。</summary>
     [RelayCommand]

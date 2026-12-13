@@ -74,7 +74,11 @@ public sealed class InstanceHandoffTests
     {
         ISingleInstanceServer server = SingleInstanceFactory.CreateServer(paths);
         TaskCompletionSource<InstanceAction> source = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        server.ActionReceived += action => source.TrySetResult(action);
+        server.ActionReceived += action =>
+        {
+            source.TrySetResult(action);
+            return Task.CompletedTask;
+        };
         received = source;
         server.Start();
         return server;

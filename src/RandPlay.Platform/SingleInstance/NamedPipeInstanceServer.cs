@@ -15,7 +15,7 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
 
     public NamedPipeInstanceServer(string pipeName) => _pipeName = pipeName;
 
-    public event Action<InstanceAction>? ActionReceived;
+    public event Func<InstanceAction, Task>? ActionReceived;
 
     public void Start()
     {
@@ -57,7 +57,12 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
                 string? line = await reader.ReadLineAsync(cancellationToken);
                 if (InstanceProtocol.TryDecode(line, out InstanceAction action))
                 {
-                    ActionReceived?.Invoke(action);
+                    // FR-9.4：ok 的含义是"界面侧已受理这个动作"。事件刚触发就应答会让界面线程
+                    // 死锁的实例看起来是活的；必须等处理器的 Task 完成后才写 ok。
+                    if (!await ActionAcceptedAsync(action, cancellationToken))
+                    {
+                        break; // 等待期间进程退出：不应答，转发方按超时判无应答
+                    }
 
                     using var writer = new StreamWriter(connection, new UTF8Encoding(false))
                     {
@@ -89,6 +94,34 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
                 _currentConnection = null;
             }
         }
+    }
+
+    /// <summary>
+    /// 按订阅顺序调用动作处理器，并等每个返回的 Task 完成（= 界面线程已受理动作，FR-9.4）。
+    /// 等待期间进程退出（取消）时返回 <c>false</c>，本次连接不写应答。处理器的 Task 以异常结束
+    /// 说明动作已执行但失败——界面线程仍然活着，活性判定按已受理算，异常只观察不外抛。
+    /// </summary>
+    private async Task<bool> ActionAcceptedAsync(InstanceAction action, CancellationToken cancellationToken)
+    {
+        Func<InstanceAction, Task>? handlers = ActionReceived;
+        if (handlers is null)
+        {
+            return true; // 没有订阅者：维持"已收到握手"的旧语义
+        }
+
+        foreach (Func<InstanceAction, Task> handler in handlers.GetInvocationList().Cast<Func<InstanceAction, Task>>())
+        {
+            Task accepted = handler(action);
+            await Task.WhenAny(accepted, Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+            if (!accepted.IsCompleted)
+            {
+                return false;
+            }
+
+            _ = accepted.Exception; // 观察异常，避免未观察任务异常
+        }
+
+        return true;
     }
 
     // Linux 上命名管道是一个套接字文件，进程异常退出时它会残留。本进程已持有实例锁，

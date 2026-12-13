@@ -222,13 +222,13 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 #### 5.8.1 定义（仅 Windows 生效）
 
-- **FR-8.1** 快捷键 = 修饰键集合 + 一个普通键。修饰键可取 Ctrl、Shift、Alt、Win 的任意非空组合；普通键为字母、数字、F1–F24 及其余可产生按键事件的键。修饰键本身不能作为普通键。
+- **FR-8.1** 快捷键 = 修饰键集合 + 一个普通键。修饰键可取 Ctrl、Shift、Alt、Win 的任意非空组合；普通键限于 §6.3 清单中的键名（字母、数字、`F1`–`F24` 与列出的特殊键），清单外的键不得作为普通键。修饰键本身不能作为普通键。
 - **FR-8.2** 显示格式：修饰键按 `Ctrl`、`Shift`、`Alt`、`Win` 的固定顺序，以 `+` 连接，最后是普通键，例如 `Ctrl+Shift+R`。修饰键名称两种语言相同；特殊键名称取自文案表 `Key.*`。
 
 #### 5.8.2 录制
 
 - **FR-8.3** 设置对话框提供"录制快捷键…"按钮。点击后进入录制态并显示 `Settings.Hotkey.Recording`。
-- **FR-8.4** 录制态下：用户按下"至少一个修饰键 + 一个普通键"的组合即完成录制并退出录制态；按 Esc 取消录制并恢复录制前的值；按 Backspace 或 Delete 把快捷键清为"未设置"。
+- **FR-8.4** 录制态下：用户按下“至少一个修饰键 + 一个普通键”的组合即完成录制并退出录制态；按**不带修饰的** Esc 取消录制并恢复录制前的值，带修饰键的 Esc 作为普通键参与组合；按**不带修饰的** Backspace 或 Delete 把快捷键清为“未设置”，带修饰键时它们同样作为普通键。
 - **FR-8.5** 不满足 FR-8.1 的输入不得被接受。
 - **FR-8.6** 未启用"启用全局快捷键"时，录制按钮必须禁用。
 
@@ -256,7 +256,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
   Mod+R { spawn "randplay" "--open-random"; }
   ```
 
-  复制成功后在按钮上短暂显示"已复制"（`Common.Copied`）。其他环境下片段为命令 `randplay --open-random`。
+  复制成功后在按钮上短暂显示"已复制"（`Common.Copied`）；只有写入剪贴板成功才显示，剪贴板不可用或写入异常时不得显示，改在对话框错误横幅提示 `Settings.Shortcut.External.CopyFailed`。其他环境下片段为命令 `randplay --open-random`。
 - **FR-8.17** niri 环境下面板提供"打开 niri 配置"按钮（`Settings.Shortcut.External.OpenConfig`）：用系统默认程序打开 `~/.config/niri/config.kdl`；文件不存在时提示 `Settings.Shortcut.External.ConfigMissing`。
 - **FR-8.18** Linux 上状态栏的快捷键位置显示 `Status.ExternalShortcut`（niri）或不显示。
 
@@ -265,7 +265,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 - **FR-9.1** 同一数据目录在同一时刻只允许运行一个实例(常规数据目录唯一,即同一用户单实例;用 `--data-dir` 指向不同目录的实例互不干扰)。
 - **FR-9.2** 已有实例在运行时再次启动：新进程必须把自身的动作参数转发给已有实例后立即退出；已有实例必须把主窗口带到前台（§FR-4.7 的约束同样适用）并执行收到的动作。
 - **FR-9.3 动作参数**：`--open-random`，执行"打开随机文件"。
-- **FR-9.4** 已有实例在 5 秒内没有应答：新进程提示 `Error.InstanceUnresponsive` 后退出，不得启动第二个界面。
+- **FR-9.4** 已有实例在 5 秒内没有应答：新进程提示 `Error.InstanceUnresponsive` 后退出，不得启动第二个界面。应答以界面线程受理该动作为准（已执行完成或已可靠排队执行）；界面线程挂死、无法受理动作时按无应答处理。
 - **FR-9.5** 无实例时带 `--open-random` 启动：正常显示主窗口，然后在界面就绪后执行一次"打开随机文件"。
 - **FR-9.6 其他参数**：
 
@@ -277,7 +277,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
   未知参数：输出用法并以非零码退出。带值的参数同时支持 `--name value` 与 `--name=value` 两种写法。
 
-- **FR-9.7** 命令行输出（用法、版本号、启动错误）固定为英文，不随界面语言变化；不属于文案表。
+- **FR-9.7** 命令行输出固定为英文，不随界面语言变化：用法、版本号与启动错误提示的文本自拟、不属于文案表；FR-9.4 的 `Error.InstanceUnresponsive` 例外，取文案表的英文文本，不在代码里另抄一份。
 
 ### 5.10 打开所在文件夹
 
@@ -355,7 +355,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 ### 6.3 按键名称
 
-`hotkey.key` 使用与界面按键一一对应的稳定名称：字母 `A`–`Z`、数字 `D0`–`D9`、`F1`–`F24`，以及 `Space`、`Return`、`Escape`、`Tab`、`Back`、`Delete`、`Insert`、`Home`、`End`、`PageUp`、`PageDown`、方向键 `Up` `Down` `Left` `Right` 等。名称与具体平台的键码之间的映射属于 `RandPlay.Platform` / `RandPlay.App` 的职责；核心层只把名称当作不区分大小写的字符串处理（保存时统一为首字母大写的形式）。
+`hotkey.key` 使用与界面按键一一对应的稳定名称：字母 `A`–`Z`、数字 `D0`–`D9`、`F1`–`F24`，以及 `Space`、`Return`、`Escape`、`Tab`、`Back`、`Delete`、`Insert`、`Home`、`End`、`PageUp`、`PageDown`、方向键 `Up` `Down` `Left` `Right`；该清单为完整清单（FR-8.1）。名称与具体平台的键码之间的映射属于 `RandPlay.Platform` / `RandPlay.App` 的职责；核心层只把名称当作不区分大小写的字符串处理（保存时统一为首字母大写的形式）。
 
 ### 6.4 原子写入
 
@@ -693,6 +693,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | `Settings.Shortcut.External.OpenConfig` | 打开 niri 配置 | Open niri config |
 | `Settings.Shortcut.External.Generic` | 当前桌面不支持应用内注册全局快捷键。你可以为下面的命令绑定按键： | This desktop does not support app-registered global shortcuts. Bind a key to this command instead: |
 | `Settings.Shortcut.External.ConfigMissing` | 未找到 niri 配置文件：{0} | niri config not found: {0} |
+| `Settings.Shortcut.External.CopyFailed` | 复制配置片段失败：{0} | Failed to copy the snippet: {0} |
 
 ### 状态栏、对话框与其他
 

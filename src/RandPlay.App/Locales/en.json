@@ -83,6 +83,7 @@
   "Settings.Shortcut.External.OpenConfig": "Open niri config",
   "Settings.Shortcut.External.Generic": "This desktop does not support app-registered global shortcuts. Bind a key to this command instead:",
   "Settings.Shortcut.External.ConfigMissing": "niri config not found: {0}",
+  "Settings.Shortcut.External.CopyFailed": "Failed to copy the snippet: {0}",
   "Status.HotkeyActive": "Shortcut: {0}",
   "Status.HotkeyDisabled": "Global shortcut is off",
   "Status.HotkeyFailed": "Global shortcut registration failed",

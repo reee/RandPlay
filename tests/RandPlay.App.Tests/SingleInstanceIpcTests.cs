@@ -46,7 +46,11 @@ public sealed class SingleInstanceIpcTests
         string pipeName = UniquePipeName();
         using NamedPipeInstanceServer server = new(pipeName);
         var received = new TaskCompletionSource<InstanceAction>(TaskCreationOptions.RunContinuationsAsynchronously);
-        server.ActionReceived += action => received.TrySetResult(action);
+        server.ActionReceived += action =>
+        {
+            received.TrySetResult(action);
+            return Task.CompletedTask;
+        };
         server.Start();
 
         ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.OpenRandom, TimeSpan.FromSeconds(10));
@@ -87,6 +91,22 @@ public sealed class SingleInstanceIpcTests
             {
             }
         }, TestContext.Current.CancellationToken);
+
+        ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromMilliseconds(600));
+
+        Assert.Equal(ForwardResult.Unresponsive, result);
+    }
+
+    // FR-9.4 活性判定的实质：ok 必须等动作被界面侧受理（处理器 Task 完成）后才写。
+    // 处理器永不完成（模拟界面线程挂死）时，即使管道与握手都在，也按无应答处理。
+    [Fact]
+    public void Forward_HandlerTaskNeverCompletes_Unresponsive()
+    {
+        string pipeName = UniquePipeName();
+        using NamedPipeInstanceServer server = new(pipeName);
+        var neverAccepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.ActionReceived += _ => neverAccepted.Task;
+        server.Start();
 
         ForwardResult result = InstanceForwarder.Forward(pipeName, InstanceAction.Activate, TimeSpan.FromMilliseconds(600));
 

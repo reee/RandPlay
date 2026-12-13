@@ -486,6 +486,53 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.False(settings.Current.Hotkey.Enabled);
     }
 
+    // FR-8.9 / DR-4：注册成功但写盘失败时，注册回滚到保存前的快捷键，注册态不得与磁盘文件分叉。
+    [Fact]
+    public void Apply_WhenSavingFails_RollsBackTheHotkeyRegistration()
+    {
+        if (!DirectoryPermissions.IsSupported)
+        {
+            return;
+        }
+
+        string folder = _directory.CreateFolder("videos");
+        SettingsService settings = CreateSettings(new AppSettings { Directory = folder });
+        (SettingsViewModel viewModel, HotkeyService hotkey, FakeHotkeyHandler handler) = CreateWithHotkey(settings);
+        // 启动路径那样先注册默认组合（Ctrl+Shift+R）。
+        hotkey.TryApply(settings.Current.Hotkey);
+        Assert.Equal("R", handler.RegisteredKey);
+
+        // 录到新的组合 J：注册会成功，但写盘失败。
+        viewModel.CompleteRecording(HotkeyModifiers.Control | HotkeyModifiers.Shift, "J");
+        using IDisposable unlock = DirectoryPermissions.DenyCreatingFiles(_directory.Root);
+
+        viewModel.ApplyCommand.Execute(null);
+
+        Assert.True(viewModel.HasError);
+        // 注册已回滚到旧组合 J→R，与磁盘上的值一致（内存值可能已被 Update 换成草稿，快照才是基准）。
+        Assert.Equal("R", handler.RegisteredKey);
+        Assert.Equal(HotkeyStatus.Active, hotkey.Status);
+
+        var reloaded = new SettingsService(settings.FilePath);
+        reloaded.Load();
+        Assert.Equal("R", reloaded.Current.Hotkey.Key);
+    }
+
+    // FR-8.16：复制片段失败时不显示"已复制"，改由错误横幅给出原因（视图只在剪贴板写入失败后调用）。
+    [Fact]
+    public void CopySnippetFailure_ReportsTheReasonInTheErrorBanner()
+    {
+        using SettingsViewModel viewModel = CreateViewModel(CreateSettings());
+
+        viewModel.ReportCopySnippetFailed("boom");
+
+        Assert.True(viewModel.HasError);
+        Assert.Equal(
+            LocalizationService.Instance.Format(LocKeys.SettingsShortcutExternalCopyFailed, "boom"),
+            viewModel.ErrorMessage);
+        Assert.NotEqual(LocalizationService.Instance[LocKeys.CommonCopied], viewModel.CopyButtonText);
+    }
+
     private sealed class RecordingPickers(string? result = null, Exception? error = null) : IFilePickers
     {
         public Task<string?> PickFolderAsync(string? startDirectory, string title)
