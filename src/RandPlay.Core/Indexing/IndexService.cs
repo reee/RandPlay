@@ -18,12 +18,14 @@ public enum IndexLoadResult
 /// <summary>
 /// 索引在内存中的代表：启动时载入、建立后更新，并按当前设置判定状态（功能规格 §4.1、FR-4.8）。
 /// 打开随机文件时只使用内存中的副本，不重新读取文件。
-/// 跨线程安全：内存状态只在私有锁内读写；文件 IO 与抽取重试都在锁外进行，
-/// 因此并发调用不会撕裂状态，但并发 <see cref="Save"/> 之间不保证磁盘上的先后顺序。
+/// 跨线程安全：内存状态只在私有锁内读写；文件读取与抽取重试都在锁外进行，并发调用不会撕裂状态。
+/// 并发 <see cref="Save"/> 由单独的保存锁串行执行（原子写共用同一个 <c>&lt;file&gt;.tmp</c> 路径，
+/// 两个线程同时写会冲突），落盘顺序即锁获取顺序。
 /// </summary>
 public sealed class IndexService
 {
     private readonly object _gate = new();
+    private readonly object _saveGate = new();
     private readonly string _filePath;
     private FileIndex? _current;
     private bool _corruptOnDisk;
@@ -119,12 +121,17 @@ public sealed class IndexService
     /// </summary>
     public void Save(FileIndex index)
     {
-        // 原子写入放锁外（耗时 IO）；只在锁内提交内存状态，写失败时内存与磁盘都保持原样（DR-7）。
-        AtomicFile.WriteAllText(_filePath, IndexCodec.Serialize(index));
-        lock (_gate)
+        // 保存锁串行化整个原子写：AtomicFile 用同一个 <file>.tmp 路径，并发 Save 在 Windows 上会
+        // 在临时文件改名处直接抛异常。不用 _gate 包 IO，UI 线程的 GetState 才不会被大索引写盘阻塞；
+        // 写失败时先抛出，内存与磁盘都保持原样（DR-7）。
+        lock (_saveGate)
         {
-            _current = index;
-            _corruptOnDisk = false;
+            AtomicFile.WriteAllText(_filePath, IndexCodec.Serialize(index));
+            lock (_gate)
+            {
+                _current = index;
+                _corruptOnDisk = false;
+            }
         }
     }
 

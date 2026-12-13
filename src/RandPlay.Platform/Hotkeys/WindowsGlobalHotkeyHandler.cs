@@ -340,7 +340,8 @@ internal sealed class WindowsGlobalHotkeyHandler : IGlobalHotkeyHandler
         [DllImport("user32.dll", ExactSpelling = true, SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "UnregisterClassW")]
         public static extern bool UnregisterClass(string className, IntPtr instance);
 
-        [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, EntryPoint = "GetModuleHandleW")]
+        // GetModuleHandleW 在 kernel32.dll，不在 user32.dll：放错库会 EntryPointNotFoundException。
+        [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, EntryPoint = "GetModuleHandleW")]
         public static extern IntPtr GetModuleHandle(string? moduleName);
 
         [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, EntryPoint = "DefWindowProcW")]
