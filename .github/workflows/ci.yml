@@ -43,4 +43,5 @@ jobs:
         run: dotnet build RandPlay.sln -c Release --no-restore
 
       - name: Test
-        run: dotnet test --solution RandPlay.sln -c Release --no-build
+        # 详细输出便于定位偶发挂起；5 分钟上限避免 Windows 会话把作业拖到超时。
+        run: dotnet test --solution RandPlay.sln -c Release --no-build --output Detailed --timeout 300s

@@ -10,9 +10,15 @@ namespace RandPlay.App.Tests;
 /// </summary>
 public static class LauncherUriTests
 {
+    // XdgOpenLauncher 只在 Linux 上使用；Windows 上 Path.GetFullPath 会把 /tmp 变成 D:\tmp，
+    // 这些断言的前提不成立。
+    private static void SkipOnWindows()
+        => Assert.SkipWhen(OperatingSystem.IsWindows(), "XdgOpenLauncher 只在 Linux 上使用。");
+
     [Fact]
     public static void ToFileUri_EscapesSpaceHashQuestionPercent()
     {
+        SkipOnWindows();
         string uri = XdgOpenLauncher.ToFileUri("/tmp/a b#c?d%20e.mp4");
 
         Assert.Equal("file:///tmp/a%20b%23c%3Fd%2520e.mp4", uri);
@@ -24,11 +30,15 @@ public static class LauncherUriTests
 
     [Fact]
     public static void ToFileUri_PlainPathUnchanged()
-        => Assert.Equal("file:///tmp/normal.mp4", XdgOpenLauncher.ToFileUri("/tmp/normal.mp4"));
+    {
+        SkipOnWindows();
+        Assert.Equal("file:///tmp/normal.mp4", XdgOpenLauncher.ToFileUri("/tmp/normal.mp4"));
+    }
 
     [Fact]
     public static void ToFileUri_RelativePathIsMadeAbsolute()
     {
+        SkipOnWindows();
         string uri = XdgOpenLauncher.ToFileUri("video/a b.mp4");
 
         Assert.StartsWith("file:///", uri);
@@ -38,6 +48,7 @@ public static class LauncherUriTests
     [Fact]
     public static void ToFileUri_NonAsciiIsPercentEncoded()
     {
+        SkipOnWindows();
         string uri = XdgOpenLauncher.ToFileUri("/tmp/测试 视频.mp4");
 
         Assert.DoesNotContain(" ", uri);
