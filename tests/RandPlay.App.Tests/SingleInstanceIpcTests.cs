@@ -206,8 +206,18 @@ public sealed class SingleInstanceIpcTests
         using ISingleInstanceLock first = SingleInstanceFactory.CreateLock(paths);
         Assert.True(first.TryAcquire());
 
-        using ISingleInstanceLock second = SingleInstanceFactory.CreateLock(paths);
-        Assert.False(second.TryAcquire());
+        // Windows 命名 Mutex 对同一线程可重入：第二把锁必须在独立线程上申请（锁本身也在该线程
+        // 创建与释放），主线程继续持有第一把，才能真实复现"另一实例进程持锁"的判定。
+        bool secondAcquired = true;
+        var secondThread = new Thread(() =>
+        {
+            using ISingleInstanceLock second = SingleInstanceFactory.CreateLock(paths);
+            secondAcquired = second.TryAcquire();
+        });
+        secondThread.Start();
+        secondThread.Join();
+
+        Assert.False(secondAcquired);
 
         // 同一实例重复申请仍然成功。
         Assert.True(first.TryAcquire());

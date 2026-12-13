@@ -6,7 +6,8 @@ namespace RandPlay.Platform.SingleInstance;
 
 /// <summary>
 /// 命名管道 IPC 服务（功能规格 §5.9）：.NET 的命名管道在 Linux 上就是 Unix 域套接字，
-/// 因此同一实现覆盖两个平台。每条连接完成一次握手（读一行动作、应答一行 ok），串行处理。
+/// 因此同一实现覆盖两个平台。每条连接完成一次握手（读一行动作、应答一行 ok），串行处理；
+/// 监听器常驻，连接之间用 <c>Disconnect</c> 复位复用，不逐连接重建。
 /// </summary>
 public sealed class NamedPipeInstanceServer : ISingleInstanceServer
 {
@@ -49,80 +50,112 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
 
     private async Task ListenAsync(CancellationToken cancellationToken)
     {
-        while (!cancellationToken.IsCancellationRequested)
+        // 常驻监听器：一次创建、跨连接复用（Disconnect 后继续 accept），
+        // 不在"连接完成"时释放它——重建窗口里客户端的 connect 会撞上旧监听套接字的收尾。
+        NamedPipeServerStream? listener = null;
+        try
         {
-            NamedPipeServerStream? connection = null;
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                // 监听器创建单独兜底：失败时短暂等待后重建，不在连接处理里全速空转。
-                try
+                if (listener is null)
                 {
-                    connection = new NamedPipeServerStream(
-                        _pipeName,
-                        PipeDirection.InOut,
-                        maxNumberOfServerInstances: 1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.Asynchronous);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    await Task.Delay(BindRetryDelay, cancellationToken);
-                    continue;
-                }
-
-                _currentConnection = connection;
-                await connection.WaitForConnectionAsync(cancellationToken);
-
-                // 连接建立后才起总超时：空闲等待下一对端不受限制，进行中的握手有硬上限。
-                using var connectionTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                connectionTimeout.CancelAfter(ConnectionTimeout);
-                CancellationToken connectionToken = connectionTimeout.Token;
-
-                string? line = await ReadProtocolLineAsync(connection, connectionToken);
-                if (InstanceProtocol.TryDecode(line, out InstanceAction action))
-                {
-                    HandlerOutcome outcome = await ActionAcceptedAsync(action, connectionToken);
-                    if (outcome == HandlerOutcome.Accepted)
+                    // 监听器创建失败（绑定冲突、权限问题）：短暂等待后重试，不空转。
+                    try
                     {
-                        // FR-9.4：ok 的含义是"界面侧已受理这个动作"，因此必须等处理器的 Task 完成后才写。
-                        // 写完并 Flush 后立即结束连接（随作用域关闭）：Unix 流套接字的 close 会送达已写数据，
-                        // 不再等对端 EOF——那会在旧监听套接字上留下收尾窗口，让紧随其后的 connect 撞上它。
-                        await connection.WriteAsync(Encoding.UTF8.GetBytes(InstanceProtocol.Acknowledgement + "\n"), connectionToken);
-                        await connection.FlushAsync(connectionToken);
+                        listener = new NamedPipeServerStream(
+                            _pipeName,
+                            PipeDirection.InOut,
+                            maxNumberOfServerInstances: 1,
+                            PipeTransmissionMode.Byte,
+                            PipeOptions.Asynchronous);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        await Task.Delay(BindRetryDelay, cancellationToken);
+                        continue;
                     }
 
-                    // Cancelled（等待期间进程退出或连接超时）与 NoHandler（无订阅者）都不写应答：
-                    // 转发方按无应答处理；进程退出由循环顶部的取消检查结束监听。
+                    _currentConnection = listener;
                 }
 
-                // 不合法或超长的消息不应答，直接断开；转发方按无应答处理。
+                try
+                {
+                    await listener.WaitForConnectionAsync(cancellationToken);
+
+                    // 连接建立后才起总超时：空闲等待下一对端不受限制，进行中的握手有硬上限。
+                    using var connectionTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    connectionTimeout.CancelAfter(ConnectionTimeout);
+                    CancellationToken connectionToken = connectionTimeout.Token;
+
+                    string? line = await ReadProtocolLineAsync(listener, connectionToken);
+                    if (InstanceProtocol.TryDecode(line, out InstanceAction action))
+                    {
+                        HandlerOutcome outcome = await ActionAcceptedAsync(action, connectionToken);
+                        if (outcome == HandlerOutcome.Accepted)
+                        {
+                            // FR-9.4：ok 的含义是"界面侧已受理这个动作"，因此必须等处理器的 Task 完成后才写。
+                            // 写完 Flush 即结束本次连接（下面的 Disconnect），不等对端 EOF。
+                            await listener.WriteAsync(Encoding.UTF8.GetBytes(InstanceProtocol.Acknowledgement + "\n"), connectionToken);
+                            await listener.FlushAsync(connectionToken);
+                        }
+
+                        // Cancelled（等待期间进程退出或连接超时）与 NoHandler（无订阅者）都不写应答：
+                        // 转发方按无应答处理；进程退出由循环顶部的取消检查结束监听。
+                    }
+
+                    // 不合法或超长的消息不应答；转发方按无应答处理。
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // 连接总超时：按非法/无应答处理，断开该连接继续监听。
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (IOException)
+                {
+                    // 单条连接异常结束不影响监听。
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Dispose（退出路径）打断进行中的读写：回到循环顶部复核取消状态。
+                }
+                catch (Exception exception)
+                {
+                    // 兜底：白名单之外的意外异常不能静默杀死监听 Task，记录后继续监听。
+                    Trace.TraceError("RandPlay 单实例监听循环捕获到意外异常: {0}", exception);
+                }
+
+                // 复位这条连接：断开后同一监听器实例继续 accept。Disconnect 失败（或 Dispose 已释放）
+                // 时释放这个监听器，回到循环顶部退避重建；这不是"连接完成"的正常路径。
+                bool reusable = true;
+                try
+                {
+                    if (listener.IsConnected)
+                    {
+                        listener.Disconnect();
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Trace.TraceError("RandPlay 单实例监听 Disconnect 失败，重建监听器: {0}", exception);
+                    reusable = false;
+                }
+
+                if (!reusable)
+                {
+                    listener.Dispose();
+                    _currentConnection = null;
+                    listener = null;
+                }
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                // 连接总超时：按非法/无应答处理，关闭该连接继续监听。
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (IOException)
-            {
-                // 单条连接异常结束不影响监听。
-            }
-            catch (ObjectDisposedException)
-            {
-                // Dispose（退出路径）打断进行中的读写：回到循环顶部复核取消状态。
-            }
-            catch (Exception exception)
-            {
-                // 兜底：白名单之外的意外异常不能静默杀死监听 Task，记录后继续监听。
-                Trace.TraceError("RandPlay 单实例监听循环捕获到意外异常: {0}", exception);
-            }
-            finally
-            {
-                _currentConnection = null;
-                connection?.Dispose();
-            }
+        }
+        finally
+        {
+            // 退出（外部取消）时才释放监听器。
+            _currentConnection = null;
+            listener?.Dispose();
         }
     }
 
