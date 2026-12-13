@@ -65,7 +65,8 @@ public sealed class SettingsService
                 return SetCurrent(AppSettings.CreateDefault(), SettingsLoadOutcome.CorruptFileQuarantined);
             }
 
-            json = File.ReadAllText(_filePath);
+            // SharedRead：读句柄允许 delete-sharing，不阻塞并发的原子替换（Windows）。
+            json = SharedRead.ReadAllText(_filePath);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {

@@ -301,6 +301,8 @@ public sealed class IndexServiceTests : IDisposable
     }
 
     // 线程安全冒烟测试：并发 Load/GetState/Current/PickExistingFile 与单线程 Save 不应产生任何异常。
+    // 同时也盯住 Windows 的文件共享语义：Load 的读句柄允许 delete-sharing（IndexCodec 用 SharedRead），
+    // 并发的 Save 原子改名不会被读句柄顶成 UnauthorizedAccessException。
     [Fact]
     public async Task Concurrent_Calls_DoNotThrow()
     {

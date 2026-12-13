@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using RandPlay.Core.IO;
 
 namespace RandPlay.Core.Indexing;
 
@@ -49,7 +50,8 @@ public static class IndexCodec
         IndexOnDisk? file;
         try
         {
-            file = JsonSerializer.Deserialize<IndexOnDisk>(File.ReadAllText(path), ReadOptions);
+            // SharedRead：读句柄允许 delete-sharing，不阻塞并发的原子替换（Windows）。
+            file = JsonSerializer.Deserialize<IndexOnDisk>(SharedRead.ReadAllText(path), ReadOptions);
         }
         catch (JsonException exception)
         {
