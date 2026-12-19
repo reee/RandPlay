@@ -532,16 +532,16 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | NFR-4 | 扫描与界面不在同一线程；界面线程不得执行目录遍历或大文件读写 |
 | NFR-5 | 分层：`RandPlay.Core` 不引用任何界面库；界面层通过 ViewModel 访问核心；ViewModel 不直接操作文件系统 |
 | NFR-6 | 核心逻辑必须有单元测试；文案一致性、索引读写、扩展名解析、最近文件规则必须被测试覆盖 |
-| NFR-7 | Windows 包为框架依赖分发：依赖系统已安装的 .NET 10 运行时，不随包分发运行时（ADR-0007） |
+| NFR-7 | Windows 包为框架依赖分发：依赖系统已安装的 .NET 10 或更高版本运行时（启用主版本滚转），不随包分发运行时（ADR-0007） |
 
 ## 11. 打包与分发（概要）
 
 | 平台 | 形式 | 内容 |
 |---|---|---|
-| Windows | 便携压缩包 | 框架依赖的单文件可执行程序（需系统 .NET 10 运行时）、`LICENSE`、说明、第三方声明 |
+| Windows | 便携压缩包 | 框架依赖的单文件可执行程序（需系统 .NET 10 或更高版本运行时，启用主版本滚转）、`LICENSE`、说明、第三方声明 |
 | Arch Linux | `PKGBUILD` → pacman 包 | 依赖系统 `dotnet-runtime`、`xdg-utils`（`xdg-open` 的提供者）与界面运行时库（`wayland`、`libxkbcommon`、`mesa`、回退用 `libx11`，ADR-0008）；安装可执行文件、桌面入口（`.desktop`）、图标、许可文件、第三方声明 |
 
-- Windows 分发说明必须写明需要系统已安装 .NET 10 运行时（ADR-0007）。
+- Windows 分发说明必须写明需要系统已安装 .NET 10 或更高版本运行时（启用主版本滚转，ADR-0007）。
 - 命令名：Windows 为 `RandPlay.exe`，Linux 为 `randplay`。
 - 桌面入口名称（`StartupWMClass` / Wayland `app_id`）与二进制名一致，均为 `randplay`。
 

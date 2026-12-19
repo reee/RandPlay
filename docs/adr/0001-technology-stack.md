@@ -24,6 +24,6 @@
 
 ## 后果
 
-- 运行时体积显著大于 v1（v1 不足 1 MB）。Windows 端原以自包含方式发布以免除用户安装 .NET，现已改为框架依赖（依赖系统 .NET 10 运行时，见 ADR-0007）；Arch 端依赖系统的 `dotnet-runtime`。
+- 运行时体积显著大于 v1（v1 不足 1 MB）。Windows 端原以自包含方式发布以免除用户安装 .NET，现已改为框架依赖（依赖系统 .NET 10 或更高版本运行时，见 ADR-0007）；Arch 端依赖系统的 `dotnet-runtime`。
 - 语言从 C++ 变为 C#，v1 代码没有任何可复用之处——这与净室重写的目标一致。
 - `Avalonia.Controls.DataGrid` 的发布节奏落后于主包（停在 12.1.x），不引入；表格用内置 `ListBox` 实现。

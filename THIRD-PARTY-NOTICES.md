@@ -1,7 +1,7 @@
 # 第三方声明
 
 RandPlay 自身以 MIT 许可证发布，全文见 [`LICENSE`](LICENSE)。本文件列出随 Windows 与 Arch Linux
-分发包一起提供的第三方组件及其许可证。.NET 10 运行时不随包分发（框架依赖分发，见
+分发包一起提供的第三方组件及其许可证。.NET 运行时（需 .NET 10 或更高版本）不随包分发（框架依赖分发，见
 `docs/adr/0007-windows-framework-dependent.md`），由用户自行安装。
 
 ## 随包分发的组件

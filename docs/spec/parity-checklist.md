@@ -158,6 +158,6 @@ T/
 
 | ID | 验证内容 | 预期 | 方法 |
 |---|---|---|---|
-| P-I1 | Windows 便携包 | 在已安装 .NET 10 运行时的干净虚拟机上解压即用；未安装时由 .NET 主机给出明确提示而非静默失败 | 干净虚拟机（装有 / 未装运行时各一次） |
-| P-I2 | Arch 包 | `makepkg -si` 成功；`pacman -Qi randplay` 依赖含 `dotnet-runtime`；应用出现在启动器中；窗口的 `StartupWMClass` / Wayland `app_id` 为 `randplay`（实现经 `WaylandPlatformOptions.AppId` 显式设置，见 ADR-0008） | 构建 |
+| P-I1 | Windows 便携包 | 在已安装 .NET 10 或更高版本运行时的干净虚拟机上解压即用；完全未安装 .NET 运行时由 .NET 主机给出明确提示而非静默失败 | 干净虚拟机（装有 .NET 10 / 更高版本 / 未装运行时各一次） |
+| P-I2 | Arch 包 | `makepkg -si` 成功；`pacman -Qi randplay` 依赖含 `dotnet-runtime`；系统 `dotnet-runtime` 为 .NET 11 时应用可启动；应用出现在启动器中；窗口的 `StartupWMClass` / Wayland `app_id` 为 `randplay`（实现经 `WaylandPlatformOptions.AppId` 显式设置，见 ADR-0008） | 构建 |
 | P-I3 | 许可 | 包内含项目 `LICENSE` 与 `THIRD-PARTY-NOTICES.md` | 检查 |

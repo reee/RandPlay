@@ -1,5 +1,5 @@
 ﻿# 打包 Windows 便携压缩包（功能规格 §11）：
-#   框架依赖单文件 RandPlay.exe（目标机器需安装 .NET 10 运行时）+ LICENSE + README.md
+#   框架依赖单文件 RandPlay.exe（目标机器需安装 .NET 10 或更高版本运行时）+ LICENSE + README.md
 #   + THIRD-PARTY-NOTICES.md，输出到 dist/RandPlay-<版本>-<RID>.zip。
 #
 # 用法（在仓库根目录）：

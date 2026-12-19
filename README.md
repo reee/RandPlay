@@ -39,7 +39,7 @@ all implemented.
 
 ## Build and run
 
-Requires the .NET 10 SDK. From the repository root:
+Requires the .NET 10 or later SDK. From the repository root:
 
 ```
 dotnet build RandPlay.sln -c Release
@@ -53,7 +53,7 @@ Version numbers and package file names come from [`Directory.Build.props`](Direc
 
 Windows (PowerShell; framework-dependent single-file executable plus `LICENSE`, `README.md` and
 `THIRD-PARTY-NOTICES.md`; the target machine needs the
-[.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0)):
+[.NET 10 or later runtime](https://dotnet.microsoft.com/download/dotnet)):
 
 ```
 powershell -ExecutionPolicy Bypass -File packaging/windows/pack.ps1
@@ -139,7 +139,7 @@ Linux 通过绑定 `randplay --open-random`）、单实例与命令转发、Arch
 
 ## 构建与运行
 
-需要 .NET 10 SDK。在仓库根目录执行：
+需要 .NET 10 或更高版本 SDK。在仓库根目录执行：
 
 ```
 dotnet build RandPlay.sln -c Release
@@ -152,7 +152,7 @@ dotnet run --project src/RandPlay.App
 版本号与包文件名都取自 [`Directory.Build.props`](Directory.Build.props)。
 
 Windows（PowerShell；框架依赖单文件可执行程序 + `LICENSE` + `README.md` + `THIRD-PARTY-NOTICES.md`；
-目标机器需安装 [.NET 10 运行时](https://dotnet.microsoft.com/download/dotnet/10.0)）：
+目标机器需安装 [.NET 10 或更高版本运行时](https://dotnet.microsoft.com/download/dotnet)）：
 
 ```
 powershell -ExecutionPolicy Bypass -File packaging/windows/pack.ps1
