@@ -41,7 +41,7 @@ public sealed class SettingsViewModelTests : IDisposable
             new[] { LanguageId.Auto, LanguageId.English, LanguageId.ChineseSimplified },
             viewModel.Languages.Select(option => option.Value));
         Assert.Equal(
-            new[] { FileTypeId.Video, FileTypeId.Image, FileTypeId.Custom },
+            new[] { FileTypeId.Video, FileTypeId.VideoAll, FileTypeId.Image, FileTypeId.ImageAll, FileTypeId.Custom },
             viewModel.FileTypes.Select(option => option.Id));
     }
 
@@ -139,7 +139,7 @@ public sealed class SettingsViewModelTests : IDisposable
             viewModel.Applied += (_, _) => applied++;
 
             viewModel.FolderInput = folder;
-            viewModel.SelectedFileType = viewModel.FileTypes[2];
+            viewModel.SelectedFileType = viewModel.FileTypes[4];
             viewModel.CustomExtensionsInput = "*.mkv; mp4";
             viewModel.SelectedLanguage = viewModel.Languages[2];
             viewModel.ApplyCommand.Execute(null);
@@ -298,10 +298,17 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.False(viewModel.IsCustomType);
         Assert.False(viewModel.ShowCustomExtensionsHint);
 
-        viewModel.SelectedFileType = viewModel.FileTypes[2];
+        viewModel.SelectedFileType = viewModel.FileTypes[4];
         Assert.True(viewModel.IsCustomType);
         Assert.True(viewModel.ShowCustomExtensionsHint);
     }
+
+    // FR-2.2 / FR-2.3：四组预设扩展名的显示串（空格分隔、按有效集合顺序）。
+    // 期望值是照抄规格的字面量：不从 ExtensionSet 推导，否则测试只是在用实现验证实现。
+    private const string CommonVideoExtensions = ".3gp .avi .flv .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .mts .ogv .rmvb .ts .vob .webm .wmv";
+    private const string AllVideoExtensions = ".3g2 .3gp .3gpp .3gpp2 .amv .asf .avi .avm .avs .bik .bk2 .divx .dv .dvb .f4v .fli .flv .fvt .fxm .gvi .gxf .h264 .h265 .hevc .ivf .m1v .m2p .m2t .m2ts .m2v .m4s .m4u .m4v .mj2 .mjp2 .mk3d .mkv .mov .movie .mp4 .mpe .mpeg .mpg .mpg4 .mpv .mts .mxf .mxu .nut .ogm .ogv .ogx .qt .rm .rmvb .roq .smk .smov .smpg .tod .ts .vob .webm .wmv .wtv .xvid .y4m";
+    private const string CommonImageExtensions = ".avif .bmp .gif .heic .heif .ico .jfif .jpeg .jpg .png .svg .tif .tiff .webp";
+    private const string AllImageExtensions = ".3fr .ai .apng .arw .avif .bmp .cr2 .cr3 .cur .dds .dib .dng .dpx .emf .eps .erf .exr .fits .gif .hdr .heic .heif .ico .j2k .jfif .jp2 .jpe .jpeg .jpg .jxl .jxr .kdc .ktx .ktx2 .mrw .nef .nrw .orf .pbm .pcx .pef .pgm .png .pnm .ppm .psd .qoi .raf .ras .raw .rw2 .sgi .srw .svg .tga .tif .tiff .wbmp .webp .wmf .x3f .xbm .xpm";
 
     // FR-2.3、§7.3：内置类型在"自定义扩展名"位置只读显示预设扩展名；"自定义"时该位置为空。
     [Fact]
@@ -310,10 +317,16 @@ public sealed class SettingsViewModelTests : IDisposable
         SettingsService settings = CreateSettings(new AppSettings { FileTypeId = FileTypeId.Video });
         using SettingsViewModel viewModel = CreateViewModel(settings);
 
-        Assert.Equal(".avi .mkv .mov .mp4 .wmv", viewModel.BuiltInExtensionsText);
+        Assert.Equal(CommonVideoExtensions, viewModel.BuiltInExtensionsText);
+
+        viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.VideoAll);
+        Assert.Equal(AllVideoExtensions, viewModel.BuiltInExtensionsText);
 
         viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Image);
-        Assert.Equal(".bmp .gif .jpeg .jpg .png", viewModel.BuiltInExtensionsText);
+        Assert.Equal(CommonImageExtensions, viewModel.BuiltInExtensionsText);
+
+        viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.ImageAll);
+        Assert.Equal(AllImageExtensions, viewModel.BuiltInExtensionsText);
 
         viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Custom);
         Assert.Equal(string.Empty, viewModel.BuiltInExtensionsText);
@@ -326,14 +339,14 @@ public sealed class SettingsViewModelTests : IDisposable
         SettingsService settings = CreateSettings(new AppSettings { FileTypeId = FileTypeId.Video });
         using SettingsViewModel viewModel = CreateViewModel(settings);
 
-        Assert.Equal(".avi .mkv .mov .mp4 .wmv", viewModel.ExtensionsText);
+        Assert.Equal(CommonVideoExtensions, viewModel.ExtensionsText);
 
         viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Custom);
         viewModel.ExtensionsText = "mkv; mp4";
         Assert.Equal("mkv; mp4", viewModel.CustomExtensionsInput);
 
         viewModel.SelectedFileType = viewModel.FileTypes.Single(option => option.Id == FileTypeId.Image);
-        Assert.Equal(".bmp .gif .jpeg .jpg .png", viewModel.ExtensionsText);
+        Assert.Equal(CommonImageExtensions, viewModel.ExtensionsText);
 
         viewModel.ExtensionsText = "ignored";
         Assert.Equal("mkv; mp4", viewModel.CustomExtensionsInput);

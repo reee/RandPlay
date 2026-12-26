@@ -17,7 +17,9 @@ internal static class LocKeys
     public const string DialogSelectFolder = "Dialog.SelectFolder";
 
     public const string SettingsFileTypeVideo = "Settings.FileType.Video";
+    public const string SettingsFileTypeVideoAll = "Settings.FileType.VideoAll";
     public const string SettingsFileTypeImage = "Settings.FileType.Image";
+    public const string SettingsFileTypeImageAll = "Settings.FileType.ImageAll";
     public const string SettingsFileTypeCustom = "Settings.FileType.Custom";
 
     public const string IndexNone = "Index.None";

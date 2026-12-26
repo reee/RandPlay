@@ -10,8 +10,20 @@ namespace RandPlay.Core.Settings;
 public static class SettingsCodec
 {
     private const string Video = "video";
+    private const string VideoAll = "videoAll";
     private const string Image = "image";
+    private const string ImageAll = "imageAll";
     private const string Custom = "custom";
+
+    // 文件字符串 → 枚举。读取时大小写不敏感（DR-2）；旧值 "video" / "image" 即常见视频 / 常见图像（§6.1）。
+    private static readonly Dictionary<string, FileTypeId> FileTypeValues = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [Video] = FileTypeId.Video,
+        [VideoAll] = FileTypeId.VideoAll,
+        [Image] = FileTypeId.Image,
+        [ImageAll] = FileTypeId.ImageAll,
+        [Custom] = FileTypeId.Custom,
+    };
 
     // 写入与解析共用的顺序：Ctrl、Shift、Alt、Win。
     private static readonly (string Name, HotkeyModifiers Flag)[] ModifierNames =
@@ -117,13 +129,8 @@ public static class SettingsCodec
         return result == HotkeyModifiers.None ? null : result;
     }
 
-    private static FileTypeId? ParseFileTypeId(string? value) => value?.ToLowerInvariant() switch
-    {
-        Video => FileTypeId.Video,
-        Image => FileTypeId.Image,
-        Custom => FileTypeId.Custom,
-        _ => null,
-    };
+    private static FileTypeId? ParseFileTypeId(string? value)
+        => value is not null && FileTypeValues.TryGetValue(value, out FileTypeId id) ? id : null;
 
     private static string? ReadString(JsonElement parent, string name)
         => parent.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
@@ -137,11 +144,15 @@ public static class SettingsCodec
 
     // 枚举与文件字符串的映射放在外层类：嵌套的 DTO 里有同名属性，会遮蔽枚举类型名。
 
+    // 未命名值抛异常，不静默落入某一类型；新增枚举成员时这里只是普通分支，记得同步。
     private static string ToFileTypeIdString(FileTypeId id) => id switch
     {
+        FileTypeId.Video => Video,
+        FileTypeId.VideoAll => VideoAll,
         FileTypeId.Image => Image,
+        FileTypeId.ImageAll => ImageAll,
         FileTypeId.Custom => Custom,
-        _ => Video,
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, "未知的文件类型。"),
     };
 
     // 与文件格式一一对应的可序列化形状；枚举以小写字符串表示。

@@ -10,7 +10,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 **范围内**
 
-- 选择文件夹、选择文件类型（视频 / 图像 / 自定义扩展名）。
+- 选择文件夹、选择文件类型（常见视频 / 所有视频 / 常见图像 / 所有图像 / 自定义扩展名）。
 - 建立索引：递归扫描并持久化匹配文件的列表。
 - 打开随机文件：从索引中等概率抽取并打开。
 - 最近打开列表。
@@ -104,13 +104,15 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 ### 5.2 文件类型与有效扩展名
 
-- **FR-2.1** 文件类型为三者之一：**视频**、**图像**、**自定义**。
-- **FR-2.2** 预设扩展名固定为：
+- **FR-2.1** 文件类型为五者之一，顺序固定：**常见视频**、**所有视频**、**常见图像**、**所有图像**、**自定义**。
+- **FR-2.2** 预设扩展名固定为（均小写、带前导点、互不重复、按 Ordinal 升序）：
 
   | 类型 | 扩展名 |
   |---|---|
-  | 视频 | `.avi` `.mkv` `.mov` `.mp4` `.wmv` |
-  | 图像 | `.bmp` `.gif` `.jpeg` `.jpg` `.png` |
+  | 常见视频 | `.3gp` `.avi` `.flv` `.m2ts` `.m4v` `.mkv` `.mov` `.mp4` `.mpeg` `.mpg` `.mts` `.ogv` `.rmvb` `.ts` `.vob` `.webm` `.wmv` |
+  | 所有视频 | `.3g2` `.3gp` `.3gpp` `.3gpp2` `.amv` `.asf` `.avi` `.avm` `.avs` `.bik` `.bk2` `.divx` `.dv` `.dvb` `.f4v` `.fli` `.flv` `.fvt` `.fxm` `.gvi` `.gxf` `.h264` `.h265` `.hevc` `.ivf` `.m1v` `.m2p` `.m2t` `.m2ts` `.m2v` `.m4s` `.m4u` `.m4v` `.mj2` `.mjp2` `.mk3d` `.mkv` `.mov` `.movie` `.mp4` `.mpe` `.mpeg` `.mpg` `.mpg4` `.mpv` `.mts` `.mxf` `.mxu` `.nut` `.ogm` `.ogv` `.ogx` `.qt` `.rm` `.rmvb` `.roq` `.smk` `.smov` `.smpg` `.tod` `.ts` `.vob` `.webm` `.wmv` `.wtv` `.xvid` `.y4m` |
+  | 常见图像 | `.avif` `.bmp` `.gif` `.heic` `.heif` `.ico` `.jfif` `.jpeg` `.jpg` `.png` `.svg` `.tif` `.tiff` `.webp` |
+  | 所有图像 | `.3fr` `.ai` `.apng` `.arw` `.avif` `.bmp` `.cr2` `.cr3` `.cur` `.dds` `.dib` `.dng` `.dpx` `.emf` `.eps` `.erf` `.exr` `.fits` `.gif` `.hdr` `.heic` `.heif` `.ico` `.j2k` `.jfif` `.jp2` `.jpe` `.jpeg` `.jpg` `.jxl` `.jxr` `.kdc` `.ktx` `.ktx2` `.mrw` `.nef` `.nrw` `.orf` `.pbm` `.pcx` `.pef` `.pgm` `.png` `.pnm` `.ppm` `.psd` `.qoi` `.raf` `.ras` `.raw` `.rw2` `.sgi` `.srw` `.svg` `.tga` `.tif` `.tiff` `.wbmp` `.webp` `.wmf` `.x3f` `.xbm` `.xpm` |
 
 - **FR-2.3** 选择"自定义"时，界面必须启用自定义扩展名输入框；其他类型下该位置改为只读显示该类型的预设扩展名（空格分隔，按有效扩展名集合的顺序）。用户已输入的内容必须保留，切回"自定义"时恢复。
 - **FR-2.4** 自定义输入的解析规则（依次作用于每个标记）：
@@ -312,13 +314,14 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 |---|---|---|---|
 | `schemaVersion` | 整数 | 当前为 `1` | `1` |
 | `directory` | 字符串 | 完全限定的文件夹路径；空串表示未选择 | `""` |
-| `fileTypeId` | 字符串 | `video`、`image`、`custom` | `"video"` |
+| `fileTypeId` | 字符串 | `video`、`videoAll`、`image`、`imageAll`、`custom` | `"video"` |
 | `customExtensions` | 字符串 | 用户的原始输入，原样保存 | `""` |
 | `language` | 字符串 | `auto`、`en`、`zh-CN` | `"auto"` |
 | `hotkey.enabled` | 布尔 | | `true` |
 | `hotkey.modifiers` | 字符串数组 | `control`、`shift`、`alt`、`win` 的组合 | `["control", "shift"]` |
 | `hotkey.key` | 字符串 | 按键名称（§6.3），空串表示未设置 | `"R"` |
 
+- 旧设置文件里的 `video` / `image` 取值不作迁移，直接对应"常见视频 / 常见图像"两种类型（FR-2.1）；只有它们解析到的预设扩展名集合按 FR-2.2 扩充。
 - **DR-1** 编码：UTF-8（无 BOM），属性名小驼峰，缩进 2 空格。
 - **DR-2 读取**：文件不存在 → 使用默认值。JSON 无法解析或文件超过 1 MB → 使用默认值，并把原文件改名为 `settings.json.bad` 保留。因权限等原因无法读取 → 使用默认值，不改名。单个字段非法（未知枚举值、类型不符等）→ **仅该字段**回退默认，其余字段照常读取；修饰键列表里重复的项合并为一项。未知属性忽略。
 - **DR-3 `schemaVersion`**：写入时恒为当前版本 `1`；读取时不解释它。v2 不为任何其他版本做迁移或兼容，将来格式变化时直接另定规则。
@@ -421,7 +424,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 │ [ 选择或输入要索引的文件夹                    ]   [ 更改… ]     │
 │                                                                │
 │ 类型                        自定义扩展名                       │
-│ [ 视频文件 ▾ ]              [ .avi .mkv .mov .mp4 .wmv       ]  │
+│ [ 常见视频文件 ▾ ]            [ .3gp .avi .flv .m2ts .m4v …  ]  │
 │                             用分号、逗号或空格分隔…（警告色）    │
 │                                                                │
 │ 语言                                                           │
@@ -439,7 +442,7 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 
 - 宽度 640（逻辑像素），固定大小、不可最大化、在主窗口居中。
 - 标签位于控件上方（12，次要色）：标签与控件之间 6 像素，字段之间 20 像素；对话框不再嵌套圆角卡片。
-- "自定义扩展名"位置的显示随类型切换（FR-2.3）：类型为"自定义"时是可编辑输入框；选择视频 / 图像时是同一位置的只读框，显示该类型的预设扩展名（空格分隔、按序排列），让用户直接看到会被索引哪些后缀。
+- "自定义扩展名"位置的显示随类型切换（FR-2.3）：类型为"自定义"时是可编辑输入框；选择四种内置类型（常见视频 / 所有视频 / 常见图像 / 所有图像）之一时是同一位置的只读框，显示该类型的预设扩展名（空格分隔、按序排列），让用户直接看到会被索引哪些后缀。
 - 全局快捷键组按 §5.8 渲染：Windows 上显示该组（含录制控件）；非 Windows 上该组替换为 §5.8.4 的说明面板（含只读的代码片段与操作按钮）。
 - 文件夹、类型与自定义扩展名只作用于草稿，确定时一并应用（FR-6.3）。
 - 对话框底部左侧用 12 号次要色显示版本号 `Settings.Version`（参数取 FR-12.1 的唯一版本来源），与右侧的"确定 / 取消"同一行；应用不另设"关于"对话框。
@@ -662,8 +665,10 @@ RandPlay 从用户选定的文件夹中**随机抽取一个文件，用系统默
 | `Settings.FolderPlaceholder` | 选择或输入要索引的文件夹 | Choose or type a folder to index |
 | `Settings.Browse` | 更改… | Change… |
 | `Settings.FileType` | 类型 | Type |
-| `Settings.FileType.Video` | 视频文件 | Video files |
-| `Settings.FileType.Image` | 图像文件 | Image files |
+| `Settings.FileType.Video` | 常见视频文件 | Common video files |
+| `Settings.FileType.VideoAll` | 所有视频文件 | All video files |
+| `Settings.FileType.Image` | 常见图像文件 | Common image files |
+| `Settings.FileType.ImageAll` | 所有图像文件 | All image files |
 | `Settings.FileType.Custom` | 自定义 | Custom |
 | `Settings.CustomExtensions` | 自定义扩展名 | Custom extensions |
 | `Settings.CustomExtensionsHint` | 用分号、逗号或空格分隔，例如 .mkv .mp4 | Separate with semicolons, commas or spaces, e.g. .mkv .mp4 |

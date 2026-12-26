@@ -73,7 +73,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         FileTypes =
         [
             new FileTypeOption(FileTypeId.Video, FileTypeKey(FileTypeId.Video), localization),
+            new FileTypeOption(FileTypeId.VideoAll, FileTypeKey(FileTypeId.VideoAll), localization),
             new FileTypeOption(FileTypeId.Image, FileTypeKey(FileTypeId.Image), localization),
+            new FileTypeOption(FileTypeId.ImageAll, FileTypeKey(FileTypeId.ImageAll), localization),
             new FileTypeOption(FileTypeId.Custom, FileTypeKey(FileTypeId.Custom), localization),
         ];
         Languages =
@@ -99,14 +101,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>文件类型对应的文案键（功能规格附录 B 的 `Settings.FileType.*`）。</summary>
+    /// <remarks>未命名值抛异常，不静默落入某一类型；新增枚举成员时这里只是普通分支，记得同步。</remarks>
     internal static string FileTypeKey(FileTypeId id) => id switch
     {
+        FileTypeId.Video => LocKeys.SettingsFileTypeVideo,
+        FileTypeId.VideoAll => LocKeys.SettingsFileTypeVideoAll,
         FileTypeId.Image => LocKeys.SettingsFileTypeImage,
+        FileTypeId.ImageAll => LocKeys.SettingsFileTypeImageAll,
         FileTypeId.Custom => LocKeys.SettingsFileTypeCustom,
-        _ => LocKeys.SettingsFileTypeVideo,
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, "未知的文件类型。"),
     };
 
-    /// <summary>文件类型的三个选项（FR-2.1）。</summary>
+    /// <summary>文件类型的五个选项（FR-2.1）。</summary>
     public IReadOnlyList<FileTypeOption> FileTypes { get; }
 
     /// <summary>语言的三个选项（FR-7.2）。</summary>
@@ -123,7 +129,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsCustomType => SelectedFileType?.Id == FileTypeId.Custom;
 
     /// <summary>
-    /// 内置类型（视频 / 图像）的预设扩展名，在"自定义扩展名"位置只读显示，便于用户确认（功能规格 §7.3）。
+    /// 内置类型（常见 / 所有的视频与图像）的预设扩展名，在"自定义扩展名"位置只读显示，便于用户确认（功能规格 §7.3）。
     /// 类型为"自定义"时为空——那里显示用户的输入。
     /// </summary>
     public string BuiltInExtensionsText => SelectedFileType is { Id: not FileTypeId.Custom } type

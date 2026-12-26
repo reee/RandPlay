@@ -61,6 +61,49 @@ public sealed class SettingsCodecTests
         Assert.Equal("R", settings.Hotkey.Key);
     }
 
+    // FR-2.1、§6.1：五种类型的文件字符串固定，且各自往返一致。
+    [Theory]
+    [InlineData(FileTypeId.Video, "video")]
+    [InlineData(FileTypeId.VideoAll, "videoAll")]
+    [InlineData(FileTypeId.Image, "image")]
+    [InlineData(FileTypeId.ImageAll, "imageAll")]
+    [InlineData(FileTypeId.Custom, "custom")]
+    public void FileTypeId_RoundTrips_WithFixedStrings(FileTypeId id, string code)
+    {
+        string json = SettingsCodec.Serialize(new AppSettings { FileTypeId = id });
+
+        Assert.Contains($"\"fileTypeId\": \"{code}\"", json);
+        Assert.Equal(id, SettingsCodec.Deserialize(json).FileTypeId);
+    }
+
+    // §6.1：旧设置文件的 "video" / "image" 不作迁移，直接对应常见视频 / 常见图像（即现在的 Video / Image）；
+    // 新值与旧值一样按大小写不敏感解析（DR-2）。
+    [Theory]
+    [InlineData("video", FileTypeId.Video)]
+    [InlineData("image", FileTypeId.Image)]
+    [InlineData("VIDEOALL", FileTypeId.VideoAll)]
+    [InlineData("ImageAll", FileTypeId.ImageAll)]
+    [InlineData("Custom", FileTypeId.Custom)]
+    public void Deserialize_FileTypeValues_MapCaseInsensitively(string code, FileTypeId expected)
+    {
+        Assert.Equal(expected, SettingsCodec.Deserialize($$"""{ "fileTypeId": "{{code}}" }""").FileTypeId);
+    }
+
+    // §6.1 + FR-2.2 兼容链路：旧设置文件里的 "video" / "image" 经解析后落到常见视频 / 常见图像，
+    // 再由 ExtensionSet.Resolve 得到扩充后的预设清单（17 项与 14 项，内容在 ExtensionSetTests 里逐项钉死）。
+    [Theory]
+    [InlineData("video", 17)]
+    [InlineData("image", 14)]
+    public void LegacyFileType_ResolvesToTheExpandedCommonPreset(string code, int expectedCount)
+    {
+        AppSettings settings = SettingsCodec.Deserialize($$"""{ "fileTypeId": "{{code}}", "customExtensions": "mkv" }""");
+
+        IReadOnlyList<string> extensions = ExtensionSet.Resolve(settings.FileTypeId, settings.CustomExtensions);
+
+        Assert.Equal(expectedCount, extensions.Count);
+        Assert.Equal(ExtensionSet.BuiltIn(settings.FileTypeId), extensions);
+    }
+
     [Fact]
     public void Deserialize_UnknownEnumValue_FallsBackForThatFieldOnly()
     {

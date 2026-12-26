@@ -48,7 +48,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         string folder = _directory.CreateFolder("videos");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
 
         context.Services.Settings.Update(settings => settings with { Directory = _directory.Root });
@@ -65,7 +65,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         string folder = _directory.CreateFolder("videos");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         context.Services.Settings.Update(settings => settings with { FileTypeId = FileTypeId.Image });
         Assert.Equal(MessageSeverity.Warning, context.ViewModel.StatusSeverity);
@@ -94,7 +94,7 @@ public sealed class MainViewModelTests : IDisposable
         using MainContext context = Create(savedFolder: folder);
         string[] files = [.. Enumerable.Range(1, 1234).Select(number => $"{number}.mp4")];
 
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, files));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, files));
 
         LocalizationService localization = LocalizationService.Instance;
         Assert.Equal(MessageSeverity.Info, context.ViewModel.StatusSeverity);
@@ -109,7 +109,7 @@ public sealed class MainViewModelTests : IDisposable
 
         await InitializeWithIndexAsync(
             context,
-            FileIndex.Create(_directory.CreateFolder("elsewhere"), ExtensionSet.Video, ["a.mp4"]));
+            FileIndex.Create(_directory.CreateFolder("elsewhere"), ExtensionSet.CommonVideo, ["a.mp4"]));
 
         Assert.Contains(LocalizationService.Instance[LocKeys.IndexStale], context.ViewModel.StatusMessage);
         Assert.Equal(MessageSeverity.Warning, context.ViewModel.StatusSeverity);
@@ -185,7 +185,7 @@ public sealed class MainViewModelTests : IDisposable
 
         FileIndex index = CurrentIndex(context);
         Assert.Equal(folder, index.Directory);
-        Assert.Equal(ExtensionSet.Video, index.Extensions);
+        Assert.Equal(ExtensionSet.CommonVideo, index.Extensions);
         Assert.Equal(
             new[] { "sub/clip.MKV", "top.mp4" },
             index.Files.OrderBy(file => file, StringComparer.Ordinal));
@@ -247,7 +247,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         context.Dialogs.ConfirmResult = false;
 
         await context.ViewModel.BuildIndexCommand.ExecuteAsync(null);
@@ -277,7 +277,7 @@ public sealed class MainViewModelTests : IDisposable
         _directory.CreateFile("videos/a.mp4");
         _directory.CreateFile("videos/b.mkv");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         context.ViewModel.PropertyChanged += CancelWhenTheBuildStarts;
 
         await context.ViewModel.BuildIndexCommand.ExecuteAsync(null);
@@ -304,7 +304,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
         RecentFileItem recent = Assert.Single(context.ViewModel.RecentFiles);
         bool? settingsAllowedWhileBuilding = null;
@@ -364,7 +364,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         string folder = _directory.CreateFolder("videos");
         using MainContext context = Create(savedFolder: folder);
-        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         Assert.False(context.ViewModel.OpenRandomCommand.CanExecute(null));
 
         await context.ViewModel.InitializeAsync();
@@ -416,7 +416,7 @@ public sealed class MainViewModelTests : IDisposable
         using MainContext context = Create(savedFolder: _directory.Root);
         await InitializeWithIndexAsync(
             context,
-            FileIndex.Create(_directory.CreateFolder("elsewhere"), ExtensionSet.Video, ["a.mp4"]));
+            FileIndex.Create(_directory.CreateFolder("elsewhere"), ExtensionSet.CommonVideo, ["a.mp4"]));
 
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
 
@@ -429,7 +429,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         string folder = _directory.CreateFolder("videos");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, []));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, []));
 
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
 
@@ -443,7 +443,7 @@ public sealed class MainViewModelTests : IDisposable
         string file = _directory.CreateFile("videos/a.mp4");
         _directory.CreateFile("videos/not-indexed.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         // 打开成功只更新最近列表；状态栏保留打开窗口时写入的索引摘要（功能规格 FR-4.5、§7.1）。
         string statusBefore = context.ViewModel.StatusMessage;
@@ -469,7 +469,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         string folder = _directory.CreateFolder("videos");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["gone.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["gone.mp4"]));
 
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
 
@@ -487,7 +487,7 @@ public sealed class MainViewModelTests : IDisposable
         using MainContext context = Create(
             savedFolder: folder,
             launch: _ => LaunchResult.Fail(LaunchFailure.NoAssociation));
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
 
@@ -507,7 +507,7 @@ public sealed class MainViewModelTests : IDisposable
         using MainContext context = Create(
             savedFolder: folder,
             launch: _ => throw new InvalidOperationException("boom"));
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
 
@@ -526,7 +526,7 @@ public sealed class MainViewModelTests : IDisposable
         using MainContext context = Create(
             savedFolder: folder,
             launch: _ => LaunchResult.Fail(LaunchFailure.Cancelled));
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         // 状态栏这时是打开窗口时写入的索引状态，取消打开不应改变它。
         string statusBefore = context.ViewModel.StatusMessage;
@@ -559,7 +559,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         string file = _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         Task early = context.ViewModel.OpenRandomFromBackgroundAsync();
 
@@ -580,7 +580,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         string file = _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        context.Services.Index.Save(FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         context.ViewModel.QueueBackgroundOpen();
         await context.ViewModel.OpenRandomFromBackgroundAsync();
@@ -611,7 +611,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         string file = _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
@@ -627,7 +627,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         string file = _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
         RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
 
@@ -643,7 +643,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         string file = _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
         RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
 
@@ -661,7 +661,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         string file = _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
         RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
         File.Delete(file);
@@ -678,7 +678,7 @@ public sealed class MainViewModelTests : IDisposable
         string folder = _directory.CreateFolder("videos");
         string file = _directory.CreateFile("videos/a.mp4");
         using MainContext context = Create(savedFolder: folder);
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
         RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
 
@@ -702,7 +702,7 @@ public sealed class MainViewModelTests : IDisposable
             launch: _ => fileStillExists
                 ? LaunchResult.Ok
                 : LaunchResult.Fail(LaunchFailure.TargetMissing));
-        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+        await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
         await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
         RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
         Assert.False(item.IsMissing);
@@ -757,7 +757,7 @@ public sealed class MainViewModelTests : IDisposable
         {
             string folder = _directory.CreateFolder("videos");
             using MainContext context = Create(savedFolder: folder);
-            await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.Video, ["a.mp4"]));
+            await InitializeWithIndexAsync(context, FileIndex.Create(folder, ExtensionSet.CommonVideo, ["a.mp4"]));
 
             localization.ChangeLanguage(LanguageIds.DefaultCode);
             string englishStatus = context.ViewModel.StatusMessage;
