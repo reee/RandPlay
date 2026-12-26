@@ -14,6 +14,11 @@ public interface IFilePickers
 }
 
 /// <summary>基于界面框架 StorageProvider 的实现：Windows 为系统对话框，Linux 走桌面门户并回退内置选择器。</summary>
+/// <remarks>
+/// Avalonia 的 Linux 平台 StorageProvider 实为 FallbackStorageProvider：优先请求桌面门户
+/// （xdg-desktop-portal），门户不可用时自动落到内置的 ManagedStorageProvider。也就是说 Linux 上
+/// 无论门户在不在都有可用的选择器，FR-1.2 要求的"回退内置选择器"由框架本身提供，这里无需额外分支。
+/// </remarks>
 public sealed class StorageProviderPickers(TopLevel owner) : IFilePickers
 {
     public async Task<string?> PickFolderAsync(string? startDirectory, string title)

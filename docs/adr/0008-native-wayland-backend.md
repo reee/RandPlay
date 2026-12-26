@@ -3,6 +3,7 @@
 - **状态**:已采纳(实验性,2026-12-13)
 - **修订**:更新 ADR-0005 的结论——后端仍由启动时统一决定、界面代码不分叉,但 Linux 上显式选择原生 Wayland 而非永远 X11。
 - **修订(2026-12-13,采纳调研方案 b)**:Wayland 会话下(含回退到 X11 运行在 Wayland 上时)后台触发不再对主窗口发激活请求,从根上消除 X11 回退路径的劫持链路(`_NET_ACTIVE_WINDOW` → satellite 换 xdg 令牌 → niri 切到 RandPlay 工作区 → 查看器随之落到该工作区)。判定按桌面会话类型(`WAYLAND_DISPLAY`/`XDG_SESSION_TYPE`)而非窗口后端,见规格 FR-4.7 现行版本与 `docs/research/workspace-placement.md`。跳过的范围是整段 bring-to-front,连 Show/最小化恢复一并不做:隐藏或最小化窗口保持原状(X11 回退下 remap 同样会移动焦点,原生后端下最小化恢复本不可达成)。上游跟踪信号:若 Avalonia Wayland 后端将来实现 xdg-activation,重新评估 FR-4.7 是否恢复"尝试激活"。
+- **修订(2026-12-26,审计)**:补全 Arch 包运行时依赖——Skia 需要 `fontconfig`/`freetype2`,X11 回退加载 `libXext`/`libXrandr`/`libXi`/`libXcursor`/`libXfixes`,libGL/libEGL 由 `libglvnd`/`mesa` 提供;此前只声明了 `libx11`。
 
 ## 背景
 
@@ -14,7 +15,7 @@
 
 1. `Program.cs` 使用 `UsePlatformDetect().UseWaylandWithFallback()`:Linux 优先原生 Wayland,不可用时回退 X11;非 Linux 平台该扩展原样返回,Windows 行为不变。
 2. `RandPlay.App.csproj` 增加 `Avalonia.Wayland` 包引用(集中版本管理)。
-3. Arch 包补运行时依赖:`wayland`(libwayland-client.so)、`libxkbcommon`、EGL 提供者(`mesa`)、`xdg-utils`(`xdg-open` 的提供者,用于打开文件),以及 X11 回退路径所需 `libx11`(此前亦未声明,一并补上)。
+3. Arch 包补运行时依赖:`wayland`(libwayland-client.so)、`libxkbcommon`、EGL 提供者(`mesa`)、Skia 字体依赖 `fontconfig`/`freetype2`、`xdg-utils`(`xdg-open` 的提供者,用于打开文件),以及 X11 回退路径所需 `libx11`、`libxext`、`libxrandr`、`libxi`、`libxcursor`、`libxfixes`(libGL/libEGL 由 `libglvnd`/`mesa` 提供;此前仅 `libx11` 被声明,其余一并补上)。
 4. 界面代码不为后端分叉;`Window.Activate()`/最小化恢复在 Wayland 下退化为无害空操作,FR-4.7 已按此补注。
 5. Wayland `app_id` 由应用显式注册为 `randplay`(经 `WaylandPlatformOptions.AppId` 设置),与桌面入口名称及二进制名一致(规格 §11);不依赖框架按可执行文件名推导。
 

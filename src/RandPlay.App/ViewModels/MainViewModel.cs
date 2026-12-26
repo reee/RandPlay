@@ -33,6 +33,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly AppServices _services;
     private readonly IDialogs _dialogs;
     private readonly LocalizationService _localization;
+
+    // 存在性探测的入口；默认为核心层的后台探测（NFR-5），测试可替换以控制完成时机。
+    private readonly Func<IReadOnlyList<string>, Task<Dictionary<string, bool>>> _probeExistence;
+
     private readonly ObservableCollection<RecentFileItem> _recentItems = [];
     private readonly ReadOnlyObservableCollection<RecentFileItem> _recentView;
 
@@ -78,11 +82,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>用户点了"建立索引"却还没有设置文件夹：视图据此打开设置对话框（FR-3.1）。</summary>
     public event EventHandler? SettingsRequested;
 
-    public MainViewModel(AppServices services, IDialogs dialogs)
+    public MainViewModel(
+        AppServices services,
+        IDialogs dialogs,
+        Func<IReadOnlyList<string>, Task<Dictionary<string, bool>>>? probeExistence = null)
     {
         _services = services;
         _dialogs = dialogs;
         _localization = services.Localization;
+        // 属性名 RecentFiles 与此处的类型同名，静态方法必须写全名。
+        _probeExistence = probeExistence ?? RandPlay.Core.RecentFiles.ProbeExistenceAsync;
 
         // 一律通过生成的属性赋值，不直接写后备字段（MVVMTK0034）。
         FolderPath = services.Settings.Current.Directory;
@@ -224,6 +233,44 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RebuildRecentItems();
     }
 
+    // 是否有一次异步存在性检查正在进行。只在界面线程上读写（进入时同步检查、await 续体回界面线程），
+    // 用于丢弃重叠的刷新，不做跨线程同步。
+    private bool _recentRefreshInFlight;
+
+    /// <summary>
+    /// 异步版的存在性检查（FR-5.6）：界面线程只取路径快照，存在性探测交给核心层在后台线程完成
+    /// （NFR-5，不在这里直接访问文件系统），结果回到界面线程后按快照更新标记并重建列表。
+    /// 快照之后新增的条目不在快照里，一律按"存在"处理，不因快照滞后而误置灰。
+    /// 已有检查在进行时直接返回，不并发叠加。
+    /// </summary>
+    public async Task RefreshRecentFilesAsync()
+    {
+        if (_recentRefreshInFlight)
+        {
+            return;
+        }
+
+        // 界面线程上的路径快照；空列表没有可检查的东西。
+        string[] paths = [.. _services.RecentFiles.Items.Select(item => item.Path)];
+        if (paths.Length == 0)
+        {
+            return;
+        }
+
+        _recentRefreshInFlight = true;
+        try
+        {
+            Dictionary<string, bool> existsByPath = await _probeExistence(paths);
+
+            _services.RecentFiles.RefreshExistence(path => !existsByPath.TryGetValue(path, out bool exists) || exists);
+            RebuildRecentItems();
+        }
+        finally
+        {
+            _recentRefreshInFlight = false;
+        }
+    }
+
     public void Dispose()
     {
         _services.Settings.Changed -= OnSettingsChanged;
@@ -253,7 +300,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        if (FolderInputValidator.Validate(folder).Error == FolderInputError.Missing)
+        // FR-3.1 / FR-4.2 前置检查第 2 条：保存的文件夹只要校验不过（不存在或非绝对路径）就按同一条
+        // 前置失败报告 FolderMissing——两种情况都无法扫描、无法打开。"路径不是绝对路径"的专门文案
+        // （Error.FolderNotAbsolute）只属于设置对话框的输入框（FR-1.3）。
+        if (!FolderInputValidator.Validate(folder).IsValid)
         {
             await ReportErrorAsync(background, LocKeys.ErrorFolderMissing, folder);
             return false;

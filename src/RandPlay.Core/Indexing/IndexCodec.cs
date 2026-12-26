@@ -1,6 +1,5 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using RandPlay.Core.IO;
 
 namespace RandPlay.Core.Indexing;
 
@@ -12,6 +11,8 @@ public static class IndexCodec
 {
     /// <summary>DR-6：超过这个大小的索引文件视为已损坏。</summary>
     public static readonly long MaximumFileSize = 256L * 1024 * 1024;
+
+    private const int BufferSize = 64 * 1024;
 
     private static readonly char[] Separators = ['/', '\\'];
 
@@ -37,21 +38,30 @@ public static class IndexCodec
     // 允许注入大小上限：测试用小上限覆盖 DR-6，不必真写 256 MB 的文件。
     internal static FileIndex? Read(string path, long maximumFileSize)
     {
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-
-        if (new FileInfo(path).Length > maximumFileSize)
-        {
-            throw new InvalidDataException("The index file is too large.");
-        }
-
         IndexOnDisk? file;
         try
         {
-            // SharedRead：读句柄允许 delete-sharing，不阻塞并发的原子替换（Windows）。
-            file = JsonSerializer.Deserialize<IndexOnDisk>(SharedRead.ReadAllText(path), ReadOptions);
+            // 直接以流打开：打开与长度检查之间没有"先 Exists 再 stat"的竞态窗口，文件恰在此刻
+            // 消失按"不存在"处理。共享模式与 SharedRead 一致，不阻塞并发的原子替换（Windows）。
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete,
+                BufferSize,
+                FileOptions.SequentialScan);
+
+            if (stream.Length > maximumFileSize)
+            {
+                throw new InvalidDataException("The index file is too large.");
+            }
+
+            // 直接从流反序列化（Utf8JsonReader 流式读取），不再整份复制成 UTF-16 字符串。
+            file = JsonSerializer.Deserialize<IndexOnDisk>(stream, ReadOptions);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
         }
         catch (JsonException exception)
         {

@@ -37,4 +37,36 @@ public sealed class CrashLogTests : IDisposable
         Assert.Contains("boom", File.ReadAllText(logPath));
         Assert.True(new FileInfo(logPath).Length < MaxBytes);
     }
+
+    // AUD-09：接近 1 MB 的旧日志 + 放不下的新记录 → 先轮转，新日志从本次记录重新开始。
+    [Fact]
+    public void Append_WhenAddingEntryWouldExceedLimit_RotatesFirst()
+    {
+        string logPath = _directory.File("crash.log");
+        File.WriteAllText(logPath, new string('x', MaxBytes - 16));
+
+        CrashLog.Append(logPath, new Exception("boom"));
+
+        Assert.True(File.Exists(logPath + ".1"));
+        Assert.Equal(MaxBytes - 16, new FileInfo(logPath + ".1").Length);
+        string fresh = File.ReadAllText(logPath);
+        Assert.Contains("boom", fresh);
+        Assert.DoesNotContain("xxxx", fresh);
+        Assert.True(new FileInfo(logPath).Length < MaxBytes);
+    }
+
+    // AUD-09：轮转失败（crash.log.1 路径被一个目录占住，改不过去）不能挡住本次记录追加进 crash.log。
+    [Fact]
+    public void Append_WhenRotationFails_StillAppendsEntryToLog()
+    {
+        string logPath = _directory.File("crash.log");
+        File.WriteAllText(logPath, "old entry");
+        Directory.CreateDirectory(logPath + ".1");
+
+        Record.Exception(() => CrashLog.Append(logPath, new Exception("boom")));
+
+        string content = File.ReadAllText(logPath);
+        Assert.Contains("old entry", content);
+        Assert.Contains("boom", content);
+    }
 }

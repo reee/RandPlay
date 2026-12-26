@@ -23,12 +23,15 @@ public static class CrashLog
                 Directory.CreateDirectory(directory);
             }
 
-            RotateIfNeeded(logPath);
-
             string entry =
                 $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz}  RandPlay {AppInfo.Version}  " +
                 $"{RuntimeInformation.OSDescription}  {RuntimeInformation.ProcessArchitecture}{Environment.NewLine}" +
                 $"{exception}{Environment.NewLine}{Separator}{Environment.NewLine}";
+
+            // 传入条目的字节数：连同"追加后会超过 1 MB"的情况一起轮转，保证轮转后新文件不超限
+            // （单条记录本身超限除外）。
+            RotateIfNeeded(logPath, Utf8NoBom.GetByteCount(entry));
+
             File.AppendAllText(logPath, entry, Utf8NoBom);
         }
         catch (Exception)
@@ -37,12 +40,19 @@ public static class CrashLog
         }
     }
 
-    private static void RotateIfNeeded(string logPath)
+    private static void RotateIfNeeded(string logPath, long entryBytes)
     {
-        var logFile = new FileInfo(logPath);
-        if (logFile.Exists && logFile.Length > MaxBytes)
+        try
         {
-            File.Move(logPath, logPath + ".1", overwrite: true);
+            var logFile = new FileInfo(logPath);
+            if (logFile.Exists && (logFile.Length > MaxBytes || logFile.Length + entryBytes > MaxBytes))
+            {
+                File.Move(logPath, logPath + ".1", overwrite: true);
+            }
+        }
+        catch (Exception)
+        {
+            // 轮转失败（crash.log.1 被占用、是删不掉的目录等）绝不能挡住本次记录的追加。
         }
     }
 }

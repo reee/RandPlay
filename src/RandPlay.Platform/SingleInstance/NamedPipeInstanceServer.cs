@@ -75,6 +75,10 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
                         continue;
                     }
 
+                    // AUD-22：Unix 上命名管道就是 /tmp/CoreFxPipe_<name> 套接字文件，
+                    // 进程的 umask 可能让它带上 group/other 访问位；监听器一落盘就收紧权限。
+                    RestrictSocketPermissions(_pipeName);
+
                     _currentConnection = listener;
                 }
 
@@ -158,6 +162,36 @@ public sealed class NamedPipeInstanceServer : ISingleInstanceServer
             listener?.Dispose();
         }
     }
+
+    /// <summary>
+    /// AUD-22（加固）：Unix 上 .NET 命名管道是 <c>/tmp/CoreFxPipe_&lt;管道名&gt;</c> 的套接字文件，
+    /// 进程 umask 可能让它带上 group/other 访问位，本机任意进程都能连上投递动作；监听器一创建就收紧为
+    /// 仅属主可读写（0600）。尽力而为：bind→chmod 之间有微小窗口且不值得为此换实现；chmod 失败
+    /// （文件被换掉、文件系统不支持权限位）绝不能终止监听，异常一律吞掉。
+    /// </summary>
+    internal static void RestrictSocketPermissions(string pipeName)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            File.SetUnixFileMode(UnixSocketPath(pipeName), UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or PlatformNotSupportedException
+            or NotSupportedException
+            or FileNotFoundException)
+        {
+            // 收紧失败继续监听：加固不允许破坏单实例功能。
+        }
+    }
+
+    /// <summary>命名管道在 Unix 上的落盘路径（.NET 运行时把命名管道实现为该前缀的 Unix 域套接字）。</summary>
+    internal static string UnixSocketPath(string pipeName) => Path.Combine(Path.GetTempPath(), "CoreFxPipe_" + pipeName);
 
     /// <summary>
     /// 按协议读一行：逐字节读到换行符，累计超过 <see cref="MaxProtocolLineLength"/> 仍未见换行

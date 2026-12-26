@@ -65,6 +65,8 @@ internal static class Program
         {
             // 典型来源：非法的 --data-dir 让 Path.GetFullPath 抛 ArgumentException/NotSupportedException。
             // 与参数解析错误同样处理：说明原因并给出用法，退出码 2（FR-9.7）。
+            // 异常可能发生在取得锁之后：这里同样关一次单实例通道（无则空操作），与兄弟分支口径一致。
+            SingleInstanceHost.Shutdown();
             ConsoleHelper.AttachToParentConsole();
             Console.Error.WriteLine($"randplay: {exception.Message}");
             Console.Error.WriteLine(CommandLineOptions.Usage);

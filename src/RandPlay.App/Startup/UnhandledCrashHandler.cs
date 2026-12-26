@@ -106,7 +106,8 @@ internal static class UnhandledCrashHandler
             return false;
         }
 
-        desktop.MainWindow = DialogWindow.Create(
+        Window? previous = desktop.MainWindow;
+        Window crashWindow = DialogWindow.Create(
             owner: null,
             decision.Title,
             560,
@@ -116,8 +117,33 @@ internal static class UnhandledCrashHandler
                 TextWrapping = TextWrapping.Wrap,
             });
 
+        // 先换掉主窗口、定好退出模式，再关旧窗口：顺序反了的话，在 OnLastWindowClose 口径下
+        // 关闭旧主窗口会当场触发退出，崩溃窗口还没亮相进程就结束了。
+        desktop.MainWindow = crashWindow;
         desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
         desktop.Exit += (_, args) => args.ApplicationExitCode = ExitCode;
+        CloseReplacedWindow(previous, crashWindow);
         return true;
+    }
+
+    /// <summary>
+    /// 关闭被失败 / 崩溃窗口顶掉旧主窗口（<c>desktop.MainWindow</c>）。为空或与替换后的同一个窗口时
+    /// 什么都不做；旧窗口已关闭或正在关闭时的异常就地吞掉——不能让收尾动作反过来妨碍报告窗口的显示。
+    /// </summary>
+    internal static void CloseReplacedWindow(Window? previous, Window replacement)
+    {
+        if (previous is null || ReferenceEquals(previous, replacement))
+        {
+            return;
+        }
+
+        try
+        {
+            previous.Close();
+        }
+        catch (Exception)
+        {
+            // 旧窗口可能已经关闭或在退出竞态中；无论哪种都不影响新窗口接管主窗口。
+        }
     }
 }

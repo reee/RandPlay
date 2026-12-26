@@ -528,6 +528,59 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Equal("R", reloaded.Current.Hotkey.Key);
     }
 
+    // AUD-02 回归：保存失败的回滚以"实际生效的注册"（HotkeyService.Applied）为基准。反复失败都回到 R；
+    // 权限恢复后、快捷键草稿未动的第二次"确定"必须把草稿组合注册上去并落盘，注册态与文件保持一致。
+    [Fact]
+    public void Apply_AfterAFailedSave_RetriedApplyWithoutTouchingTheHotkey_RegistersAndSavesTheDraft()
+    {
+        if (!DirectoryPermissions.IsSupported)
+        {
+            Assert.Skip("当前环境无法制造无权限目录。");
+        }
+
+        string folder = _directory.CreateFolder("videos");
+        SettingsService settings = CreateSettings(new AppSettings { Directory = folder });
+        (SettingsViewModel viewModel, HotkeyService hotkey, FakeHotkeyHandler handler) = CreateWithHotkey(settings);
+        // 启动路径那样先注册默认组合（Ctrl+Shift+R）。
+        hotkey.TryApply(settings.Current.Hotkey);
+        Assert.Equal("R", handler.RegisteredKey);
+
+        // 录到新的组合 J，第一次确定：注册成功、写盘失败，回滚回 R。
+        viewModel.CompleteRecording(HotkeyModifiers.Control | HotkeyModifiers.Shift, "J");
+        IDisposable unlock = DirectoryPermissions.DenyCreatingFiles(_directory.Root);
+        try
+        {
+            viewModel.ApplyCommand.Execute(null);
+            Assert.True(viewModel.HasError);
+            Assert.Equal("R", handler.RegisteredKey);
+            Assert.Equal(HotkeyStatus.Active, hotkey.Status);
+
+            // 再失败一次：仍回滚到同一个真实的前一次注册 R，不被上一轮的草稿污染。
+            viewModel.ApplyCommand.Execute(null);
+            Assert.True(viewModel.HasError);
+            Assert.Equal("R", handler.RegisteredKey);
+        }
+        finally
+        {
+            unlock.Dispose();
+        }
+
+        // 权限恢复、快捷键草稿不动地重新确定：旧口径会以为"内存设置已经是 J、无需重注册"，
+        // 保存成功但处理器还挂在 R 上；现在必须凭 Applied 判定并注册 J。
+        // （保存成功后对话框随即关闭，"确定"成功不清错误横幅是既有语义，这里以 Applied 事件判定成功。）
+        int applied = 0;
+        viewModel.Applied += (_, _) => applied++;
+        viewModel.ApplyCommand.Execute(null);
+
+        Assert.Equal(1, applied);
+        Assert.Equal("J", handler.RegisteredKey);
+        Assert.Equal("J", settings.Current.Hotkey.Key);
+
+        var reloaded = new SettingsService(settings.FilePath);
+        reloaded.Load();
+        Assert.Equal("J", reloaded.Current.Hotkey.Key);
+    }
+
     // FR-6.3（规格对 DR-4 的澄清）：保存失败后内存暂用新值；此后取消对话框必须把文件夹、类型、
     // 扩展名、语言与快捷键全部恢复到打开对话框前的值，语言事件也要生效，磁盘上仍是旧值。
     [Fact]
@@ -615,6 +668,56 @@ public sealed class SettingsViewModelTests : IDisposable
             LocalizationService.Instance.Format(LocKeys.SettingsShortcutExternalCopyFailed, "boom"),
             viewModel.ErrorMessage);
         Assert.NotEqual(LocalizationService.Instance[LocKeys.CommonCopied], viewModel.CopyButtonText);
+    }
+
+    // AUD-12：成功录到一个组合要清掉残留的错误——录制中的无效输入、此前的复制失败都不该继续挂着。
+    [Fact]
+    public void CompleteRecording_ClearsStaleErrorMessages()
+    {
+        using SettingsViewModel viewModel = CreateViewModel(CreateSettings());
+
+        viewModel.RejectRecordingInvalid();
+        Assert.True(viewModel.HasError);
+        Assert.Equal(LocalizationService.Instance[LocKeys.ErrorHotkeyInvalid], viewModel.ErrorMessage);
+
+        viewModel.CompleteRecording(HotkeyModifiers.Control, "J");
+        Assert.False(viewModel.HasError);
+
+        viewModel.ReportCopySnippetFailed("boom");
+        Assert.True(viewModel.HasError);
+
+        viewModel.CompleteRecording(HotkeyModifiers.Control, "K");
+        Assert.False(viewModel.HasError);
+    }
+
+    // AUD-12、FR-8.13：重新进入录制不清警告；按 Esc 取消后草稿仍含 Win，警告必须还在。
+    [Fact]
+    public void WinWarning_PersistsWhenRecordingIsCancelled_AfterWinCombo()
+    {
+        using SettingsViewModel viewModel = CreateViewModel(CreateSettings());
+
+        viewModel.RecordCommand.Execute(null);
+        viewModel.CompleteRecording(HotkeyModifiers.Win | HotkeyModifiers.Control, "J");
+        Assert.True(viewModel.ShowWinWarning);
+
+        viewModel.RecordCommand.Execute(null);
+        Assert.True(viewModel.ShowWinWarning);
+        viewModel.CancelRecording();
+
+        Assert.False(viewModel.IsRecording);
+        Assert.True(viewModel.ShowWinWarning);
+    }
+
+    // AUD-12：录到不含 Win 的组合，警告为假。
+    [Fact]
+    public void CompleteRecording_WithoutWin_HidesTheWarning()
+    {
+        using SettingsViewModel viewModel = CreateViewModel(CreateSettings());
+
+        viewModel.RecordCommand.Execute(null);
+        viewModel.CompleteRecording(HotkeyModifiers.Control | HotkeyModifiers.Alt, "K");
+
+        Assert.False(viewModel.ShowWinWarning);
     }
 
     private sealed class RecordingPickers(string? result = null, Exception? error = null) : IFilePickers

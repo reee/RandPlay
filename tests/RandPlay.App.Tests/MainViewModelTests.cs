@@ -398,6 +398,35 @@ public sealed class MainViewModelTests : IDisposable
             context.Dialogs.Errors);
     }
 
+    // AUD-04：设置里存着非绝对路径的文件夹（界面走不进这种状态，但外部程序能直接改文件）：
+    // "建立索引"与"打开随机"的前置检查都按"文件夹不存在"同一条拦下，报 Error.FolderMissing，
+    // 既不扫描也不打开。"路径不是绝对路径"的专门文案只属于设置对话框的输入框（FR-1.3）。
+    [Fact]
+    public async Task BuildIndexAndOpenRandom_WithARelativeSavedFolder_ShowFolderMissing()
+    {
+        using MainContext context = Create();
+        // 组装服务之后再污染：内存里的当前文件夹直接写相对路径（codec 只在"读文件"时校验，
+        // 模拟的是旧版本或外部程序留下的、还没经过任何一次重载的状态）。
+        context.Services.Settings.Update(current => current with { Directory = "relative/path" });
+
+        await context.ViewModel.BuildIndexCommand.ExecuteAsync(null);
+
+        Assert.Null(context.Services.Index.Current);
+        Assert.False(context.ViewModel.IsBuilding);
+
+        await context.ViewModel.InitializeAsync();
+        await context.ViewModel.OpenRandomCommand.ExecuteAsync(null);
+
+        Assert.Equal(
+            new[]
+            {
+                LocalizationService.Instance.Format(LocKeys.ErrorFolderMissing, "relative/path"),
+                LocalizationService.Instance.Format(LocKeys.ErrorFolderMissing, "relative/path"),
+            },
+            context.Dialogs.Errors);
+        Assert.Empty(context.Launcher.OpenedFiles);
+    }
+
     [Fact]
     public async Task OpenRandom_WithoutIndex_ShowsAnError()
     {
@@ -719,6 +748,92 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(new[] { LocalizationService.Instance[LocKeys.ErrorFileMissing] }, context.Dialogs.Errors);
     }
 
+    // AUD-18：异步版检查与同步版效果一致——只更新缺失标记、保留列表与顺序；快照里没有的条目不背误锅。
+    [Fact]
+    public async Task RefreshRecentFilesAsync_MarksTheDeletedFile_AndPreservesTheList()
+    {
+        string folder = _directory.CreateFolder("videos");
+        string fileA = _directory.CreateFile("videos/a.mp4");
+        string fileB = _directory.CreateFile("videos/b.mp4");
+        using MainContext context = Create(savedFolder: folder);
+        // 直接写入最近列表（b 先进、a 后进＝a 在最前），再用同步刷新把界面列表建出来。
+        context.Services.RecentFiles.Add(fileB);
+        context.Services.RecentFiles.Add(fileA);
+        context.ViewModel.RefreshRecentFiles();
+        Assert.Equal(new[] { fileA, fileB }, context.ViewModel.RecentFiles.Select(item => item.FullPath));
+
+        File.Delete(fileA);
+        await context.ViewModel.RefreshRecentFilesAsync();
+
+        Assert.Equal(new[] { fileA, fileB }, context.ViewModel.RecentFiles.Select(item => item.FullPath));
+        Assert.True(context.ViewModel.RecentFiles.Single(item => item.FullPath == fileA).IsMissing);
+        Assert.False(context.ViewModel.RecentFiles.Single(item => item.FullPath == fileB).IsMissing);
+    }
+
+    // FR-5.6：已有检查在进行时不再启动第二次探测，等它完成后照常更新列表。
+    [Fact]
+    public async Task RefreshRecentFilesAsync_WhileAProbeIsInFlight_DoesNotProbeAgainAndUpdatesOnCompletion()
+    {
+        string folder = _directory.CreateFolder("videos");
+        string file = _directory.CreateFile("videos/a.mp4");
+        var gate = new TaskCompletionSource<Dictionary<string, bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int probeCalls = 0;
+        using MainContext context = Create(
+            savedFolder: folder,
+            probeExistence: _ =>
+            {
+                probeCalls++;
+                return gate.Task;
+            });
+        context.Services.RecentFiles.Add(file);
+        context.ViewModel.RefreshRecentFiles();
+
+        Task first = context.ViewModel.RefreshRecentFilesAsync();
+        await context.ViewModel.RefreshRecentFilesAsync();
+
+        Assert.Equal(1, probeCalls);
+        Assert.False(first.IsCompleted);
+
+        gate.SetResult(new Dictionary<string, bool>(StringComparer.Ordinal) { [file] = false });
+        await first;
+
+        RecentFileItem item = Assert.Single(context.ViewModel.RecentFiles);
+        Assert.True(item.IsMissing);
+    }
+
+    // FR-5.6：探测进行期间新增的条目不在路径快照里，不得被这次快照结果误置灰。
+    [Fact]
+    public async Task RefreshRecentFilesAsync_AnEntryAddedAfterTheSnapshot_StaysPresent()
+    {
+        string folder = _directory.CreateFolder("videos");
+        string oldFile = _directory.CreateFile("videos/a.mp4");
+        string newFile = _directory.CreateFile("videos/b.mp4");
+        var gate = new TaskCompletionSource<Dictionary<string, bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        string[] probedPaths = [];
+        using MainContext context = Create(
+            savedFolder: folder,
+            probeExistence: paths =>
+            {
+                probedPaths = [.. paths];
+                return gate.Task;
+            });
+        context.Services.RecentFiles.Add(oldFile);
+        context.ViewModel.RefreshRecentFiles();
+
+        Task first = context.ViewModel.RefreshRecentFilesAsync();
+        Assert.Equal(new[] { oldFile }, probedPaths);
+
+        // 探测尚未完成时新增一条最近文件（模拟快照之后的打开操作）。
+        context.Services.RecentFiles.Add(newFile);
+        context.ViewModel.RefreshRecentFiles();
+        gate.SetResult(new Dictionary<string, bool>(StringComparer.Ordinal) { [oldFile] = false });
+        await first;
+
+        Assert.Equal(new[] { newFile, oldFile }, context.ViewModel.RecentFiles.Select(item => item.FullPath));
+        Assert.False(context.ViewModel.RecentFiles.Single(item => item.FullPath == newFile).IsMissing);
+        Assert.True(context.ViewModel.RecentFiles.Single(item => item.FullPath == oldFile).IsMissing);
+    }
+
     // FR-7.4：界面语言一变，代码里拼出来的文案跟着重新生成。
     [Fact]
     public async Task ChangingTheLanguage_RegeneratesStatusTexts()
@@ -778,7 +893,8 @@ public sealed class MainViewModelTests : IDisposable
         string? savedFolder = null,
         FileTypeId fileType = FileTypeId.Video,
         string? customExtensions = null,
-        Func<string, LaunchResult>? launch = null)
+        Func<string, LaunchResult>? launch = null,
+        Func<IReadOnlyList<string>, Task<Dictionary<string, bool>>>? probeExistence = null)
     {
         // 先写好设置文件，再像应用启动时那样把服务组装起来。
         var settings = new SettingsService(Path.Combine(_directory.Root, AppPaths.SettingsFileName));
@@ -794,7 +910,7 @@ public sealed class MainViewModelTests : IDisposable
         var dialogs = new RecordingDialogs();
         AppServices services = AppServices.Create(AppPaths.Resolve("randplay-tests", _directory.Root), launcher);
         return new MainContext(
-            new MainViewModel(services, dialogs),
+            new MainViewModel(services, dialogs, probeExistence),
             services,
             launcher,
             dialogs);

@@ -9,6 +9,7 @@
         SizeToContent="Height"
         CanResize="False"
         CanMinimize="False"
+        CanMaximize="False"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner">
 
@@ -105,9 +106,9 @@
     <StackPanel Spacing="12" IsVisible="{Binding !IsWindows}">
       <TextBlock Classes="caption" Text="{loc:LocExtension Key=Settings.Hotkey.Group}" />
       <TextBlock Text="{loc:LocExtension Key=Settings.Shortcut.External.Generic}" TextWrapping="Wrap" />
-      <!-- 可一键复制的配置片段（FR-8.16）。 -->
+      <!-- 可一键复制的配置片段（FR-8.16）。只读展示，不参与 Tab 顺序（UI-11）。 -->
       <StackPanel Spacing="6">
-        <TextBox Classes="snippet" IsReadOnly="True" Text="{Binding ExternalSnippet, Mode=OneWay}"
+        <TextBox Classes="snippet" IsReadOnly="True" IsTabStop="False" Text="{Binding ExternalSnippet, Mode=OneWay}"
                  AutomationProperties.Name="{loc:LocExtension Key=Settings.Hotkey.Group}" />
         <Button HorizontalAlignment="Left" MinWidth="120"
                 Content="{Binding CopyButtonText, Mode=OneWay}" Click="OnCopySnippetClick" />

@@ -8,9 +8,14 @@ pkgdesc='Open a random file from a folder with the system default application'
 arch=('x86_64' 'aarch64')
 url='https://github.com/reee/RandPlay'
 license=('MIT')
-# Wayland 后端运行时依赖（ADR-0008）：wayland 提供 libwayland-client.so、libxkbcommon（键盘）、mesa（EGL，Arch 的 libglvnd 硬依赖它）；
-# libx11 供 Wayland 不可用时的 X11 回退路径（此前未声明，一并补上）；xdg-utils 提供 xdg-open（打开文件，规格 §3/§11）。
-depends=('dotnet-runtime' 'hicolor-icon-theme' 'xdg-utils' 'wayland' 'libxkbcommon' 'mesa' 'libx11')
+# 运行时依赖按 Avalonia 实际加载的原生库补全（AUD-08、ADR-0008）：
+# wayland 提供 libwayland-client.so、libxkbcommon 提供键盘布局；
+# SkiaSharp 的文字/字体栈加载 fontconfig 与 freetype2；
+# libGL/libEGL 经 libglvnd 分发，mesa 是其 Linux 实现；
+# Wayland 不可用时的 X11 回退路径加载 libx11、libxext、libxrandr、libxi、libxcursor、libxfixes；
+# xdg-utils 提供 xdg-open（打开文件，规格 §3/§11），hicolor-icon-theme 是图标安装目录的约定。
+depends=('dotnet-runtime' 'hicolor-icon-theme' 'xdg-utils' 'wayland' 'libxkbcommon' 'mesa' 'fontconfig'
+         'freetype2' 'libglvnd' 'libx11' 'libxext' 'libxrandr' 'libxi' 'libxcursor' 'libxfixes')
 makedepends=('dotnet-sdk')
 source=("$pkgname-$pkgver.tar.gz" 'randplay.desktop' 'randplay.png')
 sha256sums=('@SHA256_SOURCE@' '@SHA256_DESKTOP@' '@SHA256_ICON@')

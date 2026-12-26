@@ -87,6 +87,51 @@ public sealed class RecentFilesTests : IDisposable
         Assert.False(recent.Items[1].IsMissing);
     }
 
+    // AUD-18：存在性判定可换成调用方给的谓词；语义不变——条目保留、只更新标记，两个方向都会更新。
+    [Fact]
+    public void RefreshExistence_WithPredicate_KeepsItems_AndUpdatesBothDirections()
+    {
+        var recent = new RecentFiles();
+        recent.Add("a.mp4");
+        recent.Add("b.mp4");
+
+        recent.RefreshExistence(path => false);
+
+        Assert.Equal(new[] { "b.mp4", "a.mp4" }, Paths(recent));
+        Assert.All(recent.Items, item => Assert.True(item.IsMissing));
+
+        recent.RefreshExistence(path => path == "b.mp4");
+
+        Assert.Equal(new[] { "b.mp4", "a.mp4" }, Paths(recent));
+        Assert.False(recent.Items[0].IsMissing);
+        Assert.True(recent.Items[1].IsMissing);
+    }
+
+    // NFR-5：后台存在性探测按路径映射结果，使用 Ordinal 键比较，重复路径合并为一项，不改变入参顺序。
+    [Fact]
+    public async Task ProbeExistenceAsync_MapsExistingAndMissingPaths()
+    {
+        string existing = Path.Combine(_directory.Root, "present.mp4");
+        File.WriteAllText(existing, string.Empty);
+        string missing = Path.Combine(_directory.Root, "missing.mp4");
+        string[] paths = [existing, missing, existing];
+
+        Dictionary<string, bool> result = await RecentFiles.ProbeExistenceAsync(paths);
+
+        Assert.Same(StringComparer.Ordinal, result.Comparer);
+        Assert.Equal(2, result.Count);
+        Assert.True(result[existing]);
+        Assert.False(result[missing]);
+        Assert.Equal(new[] { existing, missing, existing }, paths);
+    }
+
+    [Fact]
+    public void ProbeExistenceAsync_NullPaths_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => { _ = RecentFiles.ProbeExistenceAsync(null!); });
+        Assert.Throws<ArgumentNullException>(() => { _ = RecentFiles.ProbeExistenceAsync([null!]); });
+    }
+
     private static string[] Paths(RecentFiles recent)
         => [.. recent.Items.Select(item => item.Path)];
 }

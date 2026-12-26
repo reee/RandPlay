@@ -67,12 +67,44 @@ public sealed class RecentFiles
     }
 
     /// <summary>重新检查每个文件是否仍然存在（FR-5.6）。已不存在的条目保留在列表里，只是标记为失效。</summary>
-    public void RefreshExistence()
+    public void RefreshExistence() => RefreshExistence(File.Exists);
+
+    /// <summary>
+    /// 同上，但把"文件是否存在"的判定交给调用方提供的谓词（语义不变：条目保留，只更新标记）。
+    /// 用于把文件系统访问留给调用方，例如缓存或异步包装。
+    /// </summary>
+    public void RefreshExistence(Func<string, bool> exists)
     {
+        ArgumentNullException.ThrowIfNull(exists);
         foreach (RecentFile file in _items)
         {
-            file.IsMissing = !File.Exists(file.Path);
+            file.IsMissing = !exists(file.Path);
         }
+    }
+
+    /// <summary>
+    /// 在后台线程逐个检查路径是否存在（NFR-5），返回路径 → 存在性的映射。
+    /// 映射以 <see cref="StringComparer.Ordinal"/> 比较键；重复路径合并为一项。
+    /// </summary>
+    public static Task<Dictionary<string, bool>> ProbeExistenceAsync(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        string[] snapshot = [.. paths];
+        foreach (string path in snapshot)
+        {
+            ArgumentNullException.ThrowIfNull(path, nameof(paths));
+        }
+
+        return Task.Run(() =>
+        {
+            var result = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (string path in snapshot)
+            {
+                result[path] = File.Exists(path);
+            }
+
+            return result;
+        });
     }
 
     // "同一"指完整路径按序精确相等，不忽略大小写。

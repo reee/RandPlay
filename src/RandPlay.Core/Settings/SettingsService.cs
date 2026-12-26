@@ -83,8 +83,10 @@ public sealed class SettingsService
         {
             settings = SettingsCodec.Deserialize(json);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
+            // InvalidOperationException：字符串字段里的非法 UTF-16 转义（孤立代理项，§6.1 DR-2）
+            // 在 JsonElement.GetString() 处抛出，与解析失败同等对待：隔离并回退默认值。
             Quarantine();
             return SetCurrent(AppSettings.CreateDefault(), SettingsLoadOutcome.CorruptFileQuarantined);
         }

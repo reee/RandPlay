@@ -38,11 +38,6 @@ ipch/
 # Visual Studio Code files
 .vscode/
 
-# Application-specific files
-*.dat
-index.dat
-settings.dat
-
 # Compiled Object files
 *.slo
 *.lo

@@ -36,6 +36,12 @@ public sealed record CommandLineOptions
             string argument = args[index];
             (string name, string? inlineValue) = SplitName(argument);
 
+            // 开关类参数不接受内联值；在分支前统一检查一次，保持各分支的报错文案一致。
+            if (inlineValue is not null && IsFlag(name))
+            {
+                return Fail($"argument '{name}' does not take a value");
+            }
+
             if (name == "--data-dir")
             {
                 if (!TryTakeValue(args, ref index, inlineValue, out string? dataDirectoryValue)
@@ -73,6 +79,9 @@ public sealed record CommandLineOptions
         };
     }
 
+    // 不接受值的开关参数。
+    private static bool IsFlag(string name) => name is "--open-random" or "--version" or "--help" or "-h" or "-?";
+
     private static (string Name, string? InlineValue) SplitName(string argument)
     {
         int separator = argument.IndexOf('=');
@@ -84,7 +93,11 @@ public sealed record CommandLineOptions
         return (argument, null);
     }
 
-    /// <summary>取走参数值：优先用 <c>--name=value</c> 的内联值，否则消费下一个参数。</summary>
+    /// <summary>
+    /// 取走参数值：优先用 <c>--name=value</c> 的内联值，否则消费下一个参数；
+    /// 下一个参数长得像选项（以 "-" 开头且不是单独的 "-"）时不算值，按缺少值处理，
+    /// 免得 <c>--data-dir -h</c> 把 "-h" 吞成目录名。
+    /// </summary>
     private static bool TryTakeValue(string[] args, ref int index, string? inlineValue, out string? value)
     {
         if (inlineValue is not null)
@@ -93,7 +106,7 @@ public sealed record CommandLineOptions
             return true;
         }
 
-        if (index + 1 < args.Length && !args[index + 1].StartsWith("--", StringComparison.Ordinal))
+        if (index + 1 < args.Length && !LooksLikeOption(args[index + 1]))
         {
             index++;
             value = args[index];
@@ -103,6 +116,9 @@ public sealed record CommandLineOptions
         value = null;
         return false;
     }
+
+    private static bool LooksLikeOption(string argument)
+        => argument.StartsWith("-", StringComparison.Ordinal) && argument != "-";
 
     private static CommandLineOptions Fail(string message) => new() { Error = message };
 }

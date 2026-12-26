@@ -62,7 +62,7 @@ public static class SettingsCodec
         AppSettings defaults = AppSettings.CreateDefault();
         return new AppSettings
         {
-            Directory = ReadString(root, "directory") ?? defaults.Directory,
+            Directory = ReadDirectory(root),
             FileTypeId = ParseFileTypeId(ReadString(root, "fileTypeId")) ?? defaults.FileTypeId,
             CustomExtensions = ReadString(root, "customExtensions") ?? defaults.CustomExtensions,
             Language = LanguageIds.FromCode(ReadString(root, "language")) ?? defaults.Language,
@@ -70,7 +70,10 @@ public static class SettingsCodec
         };
     }
 
-    /// <summary>把按键名称规范为"首字母大写"的形式；空白视为未设置。</summary>
+    /// <summary>
+    /// 把按键名称规范为 §6.3 清单中的拼写；清单外的值退回"首字母大写"的宽松形式；空白视为未设置。
+    /// 仅作宽松兼容辅助，不用于序列化：写入时只接受清单拼写，清单外的值写默认按键。
+    /// </summary>
     public static string NormalizeKey(string? key)
     {
         string trimmed = (key ?? "").Trim();
@@ -79,7 +82,9 @@ public static class SettingsCodec
             return "";
         }
 
-        return char.ToUpperInvariant(trimmed[0]) + trimmed[1..];
+        return HotkeyKeyNames.TryNormalize(trimmed, out string canonical)
+            ? canonical
+            : char.ToUpperInvariant(trimmed[0]) + trimmed[1..];
     }
 
     private static HotkeySettings ReadHotkey(JsonElement root, HotkeySettings defaults)
@@ -96,8 +101,20 @@ public static class SettingsCodec
             Enabled = ReadBoolean(hotkey, "enabled") ?? defaults.Enabled,
             // 一个有效修饰键都没有时整体回退默认值。
             Modifiers = ReadModifiers(hotkey) ?? defaults.Modifiers,
-            Key = NormalizeKey(ReadString(hotkey, "key") ?? defaults.Key),
+            Key = ReadKey(hotkey, defaults.Key),
         };
+    }
+
+    // §6.1 DR-2 澄清：key 缺失时用默认值；非空且不在 §6.3 清单内时仅该字段回退默认；
+    // 空串（含全空白）仍表示未设置，不回退。
+    private static string ReadKey(JsonElement hotkey, string fallback)
+    {
+        if (ReadString(hotkey, "key") is not string key)
+        {
+            return fallback;
+        }
+
+        return HotkeyKeyNames.TryNormalize(key, out string normalized) ? normalized : fallback;
     }
 
     /// <summary>修饰键列表里的未知项被忽略，重复的项合并为一项。</summary>
@@ -131,6 +148,13 @@ public static class SettingsCodec
 
     private static FileTypeId? ParseFileTypeId(string? value)
         => value is not null && FileTypeValues.TryGetValue(value, out FileTypeId id) ? id : null;
+
+    // §6.1 DR-2 澄清：directory 只接受空串或本平台完全限定的路径（与 FolderInputValidator 同一语义）；
+    // 缺失或其余取值仅该字段回退 ""，其余字段照常读取。
+    private static string ReadDirectory(JsonElement root)
+        => ReadString(root, "directory") is { } value && (value.Length == 0 || Path.IsPathFullyQualified(value))
+            ? value
+            : "";
 
     private static string? ReadString(JsonElement parent, string name)
         => parent.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
@@ -195,7 +219,10 @@ public static class SettingsCodec
                 .Where(entry => hotkey.Modifiers.HasFlag(entry.Flag))
                 .Select(entry => entry.Name)
                 .ToArray(),
-            Key = hotkey.Key,
+            // §6.3：写出的按键名一律是清单中的规范拼写；清单外的值写默认按键，空串仍表示未设置。
+            Key = HotkeyKeyNames.TryNormalize(hotkey.Key, out string normalized)
+                ? normalized
+                : HotkeySettings.DefaultKey,
         };
     }
 }

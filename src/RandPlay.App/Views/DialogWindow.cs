@@ -31,6 +31,8 @@ internal static class DialogWindow
             CanResize = false,
             // 模态对话框不提供最小化：它归属主窗口，最小化后只会剩下一个孤立的窗口按钮。
             CanMinimize = isMainWindow,
+            // 固定尺寸的对话框同样不提供最大化。
+            CanMaximize = false,
             ShowInTaskbar = isMainWindow,
             WindowStartupLocation = isMainWindow
                 ? WindowStartupLocation.CenterScreen

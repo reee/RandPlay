@@ -53,7 +53,18 @@ public partial class App : Application
 
                 // FR-8.12：触发后与点击“打开随机文件”完全相同；与后台触发一样先尝试把主窗口
                 // 带到前台（FR-4.7）。事件来自平台层的监听线程，切回界面线程再执行。
-                Services.Hotkey.Triggered += (_, _) => Dispatcher.UIThread.Post(() => OnHotkeyTriggered(desktop));
+                Services.Hotkey.Triggered += (_, _) =>
+                {
+                    try
+                    {
+                        Dispatcher.UIThread.Post(() => OnHotkeyTriggered(desktop));
+                    }
+                    catch (Exception)
+                    {
+                        // 退出竞态：分发器已在拆除，Post 本身就抛。与实例动作路径同样就地吞掉，
+                        // 不让它逸到监听线程进而撞上 AppDomain 兜底钩子、误报一次崩溃。
+                    }
+                };
 
                 desktop.MainWindow = new MainWindow(Services);
             }
@@ -172,7 +183,10 @@ public partial class App : Application
         CommandLineOptions options,
         Exception exception)
     {
-        desktop.MainWindow = DialogWindow.Create(
+        // OP-1：可能已有主窗口在建（组装到一半才失败）。先换掉主窗口、定好退出模式，再关旧窗口：
+        // 顺序反了的话，在 OnLastWindowClose 口径下关闭旧主窗口会当场触发退出，失败窗口还没亮相就结束。
+        Window? previous = desktop.MainWindow;
+        Window failureWindow = DialogWindow.Create(
             owner: null,
             StartupFailure.Title,
             560,
@@ -182,7 +196,9 @@ public partial class App : Application
                 TextWrapping = TextWrapping.Wrap,
             });
 
+        desktop.MainWindow = failureWindow;
         desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
         desktop.Exit += (_, args) => args.ApplicationExitCode = StartupFailure.ExitCode;
+        UnhandledCrashHandler.CloseReplacedWindow(previous, failureWindow);
     }
 }

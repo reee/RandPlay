@@ -208,15 +208,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         // FR-8.9：只有快捷键变化、或由禁用变启用（以及由启用变禁用需要注销）时才重新注册。
         // 注册失败不得保存新值，对话框保持打开并说明原因；服务已把旧的注册恢复回去。
-        // currentHotkey 是注册前的旧值快照：保存失败时回滚注册的基准（Update 失败后内存值可能已变，不能回读）。
+        // registeredBefore 是重注册之前处理器上实际生效的注册：判定是否重注册、以及保存失败时回滚
+        // 都拿它当基准（Update 失败后内存值可能已换成草稿，不能回读；启动注册失败过时 Applied 为 null，
+        // 此时没有"实际生效的旧注册"可对照，退回用已保存的设置比较）。
         HotkeySettings currentHotkey = _settings.Current.Hotkey;
+        HotkeySettings? registeredBefore = _hotkey.Applied;
         HotkeySettings draftHotkey = new()
         {
             Enabled = HotkeyEnabled,
             Modifiers = _draftModifiers,
             Key = _draftKey,
         };
-        bool hotkeyReapplied = ShouldReapplyHotkey(currentHotkey, draftHotkey);
+        bool hotkeyReapplied = ShouldReapplyHotkey(registeredBefore ?? currentHotkey, draftHotkey);
         if (hotkeyReapplied)
         {
             HotkeyApplyOutcome outcome = _hotkey.TryApply(draftHotkey);
@@ -249,11 +252,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             // 此后取消/关闭对话框要恢复打开前的设置（FR-6.3，规格对 DR-4 的澄清）。
             _needsRollback = true;
 
-            // 文件里仍是旧值：把已成功的注册回滚到保存前的快捷键，避免注册态与持久化分叉。
-            // 回滚基准用注册前的快照，Update 失败时内存里的 currentHotkey 已被换成草稿。
+            // 文件里仍是旧值：把已成功的注册回滚到重注册之前实际生效的快捷键，避免注册态与持久化分叉。
+            // 回滚基准用注册前的快照（没有则退回注册前的内存设置）：连续多次失败的反复重试，
+            // 每次都能恢复到同一个真实的前一次注册，而不会被上一轮的草稿污染。
             if (hotkeyReapplied)
             {
-                _hotkey.TryApply(currentHotkey);
+                _hotkey.TryApply(registeredBefore ?? currentHotkey);
             }
 
             ErrorMessage = _localization.Format(LocKeys.ErrorSettingsSaveFailed, saveError.Message);
@@ -319,8 +323,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Record()
     {
+        // Win 警告不在此清除：重新进入录制后按 Esc 取消，草稿里仍是含 Win 的组合，警告必须保留（FR-8.13）。
         ErrorMessage = string.Empty;
-        ShowWinWarning = false;
         IsRecording = true;
     }
 
@@ -330,6 +334,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _draftModifiers = modifiers;
         _draftKey = key;
         IsRecording = false;
+        // 成功录到一个组合：清掉残留的旧错误（录制中的无效输入、复制片段失败都不该继续挂着）。
+        ErrorMessage = string.Empty;
         ShowWinWarning = (modifiers & HotkeyModifiers.Win) != 0;
         OnPropertyChanged(nameof(HotkeyDisplayText));
     }

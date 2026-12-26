@@ -1,5 +1,6 @@
 using System.Text.Json;
 using RandPlay.Core.Settings;
+using RandPlay.Tests;
 using Xunit;
 
 namespace RandPlay.Core.Tests;
@@ -11,7 +12,7 @@ public sealed class SettingsCodecTests
     {
         var original = new AppSettings
         {
-            Directory = @"D:\Videos\中文 目录",
+            Directory = QualifiedDirectory.For(@"Videos\中文 目录"),
             FileTypeId = FileTypeId.Custom,
             CustomExtensions = "*.mkv; MP4",
             Language = LanguageId.ChineseSimplified,
@@ -107,11 +108,12 @@ public sealed class SettingsCodecTests
     [Fact]
     public void Deserialize_UnknownEnumValue_FallsBackForThatFieldOnly()
     {
-        const string json = """{ "directory": "/media/video", "fileTypeId": "bogus", "language": "xx" }""";
+        string directory = QualifiedDirectory.For("media/video");
+        string json = $$"""{ "directory": "{{directory}}", "fileTypeId": "bogus", "language": "xx" }""";
 
         AppSettings settings = SettingsCodec.Deserialize(json);
 
-        Assert.Equal("/media/video", settings.Directory);
+        Assert.Equal(directory, settings.Directory);
         Assert.Equal(FileTypeId.Video, settings.FileTypeId);
         Assert.Equal(LanguageId.Auto, settings.Language);
     }
@@ -125,6 +127,43 @@ public sealed class SettingsCodecTests
 
         Assert.Equal("", settings.Directory);
         Assert.Equal("mkv", settings.CustomExtensions);
+    }
+
+    // §6.1 DR-2 澄清：directory 非空但不是完全限定路径 → 仅该字段回退 ""，其余字段照常读取。
+    [Theory]
+    [InlineData("media")]
+    [InlineData("a/b")]
+    [InlineData("./videos")]
+    public void Deserialize_RelativeDirectory_FallsBackToEmpty(string directory)
+    {
+        string json = $$"""{ "directory": "{{directory}}", "fileTypeId": "custom", "language": "en" }""";
+
+        AppSettings settings = SettingsCodec.Deserialize(json);
+
+        Assert.Equal("", settings.Directory);
+        Assert.Equal(FileTypeId.Custom, settings.FileTypeId);
+        Assert.Equal(LanguageId.English, settings.Language);
+    }
+
+    [Fact]
+    public void Deserialize_FullyQualifiedDirectory_IsPreserved()
+    {
+        string directory = QualifiedDirectory.For("media");
+        string json = $$"""{ "directory": "{{directory}}" }""";
+
+        Assert.Equal(directory, SettingsCodec.Deserialize(json).Directory);
+    }
+
+    // 空串表示"尚未选择文件夹"，原样保留（默认目录也是 ""，所以再看一个字段确认文件被读到了）。
+    [Fact]
+    public void Deserialize_EmptyDirectory_IsPreservedAsEmpty()
+    {
+        const string json = """{ "directory": "", "fileTypeId": "custom" }""";
+
+        AppSettings settings = SettingsCodec.Deserialize(json);
+
+        Assert.Equal("", settings.Directory);
+        Assert.Equal(FileTypeId.Custom, settings.FileTypeId);
     }
 
     [Fact]
@@ -149,7 +188,8 @@ public sealed class SettingsCodecTests
 
         Assert.True(hotkey.Enabled);
         Assert.Equal(HotkeyModifiers.Alt, hotkey.Modifiers);
-        Assert.Equal("Pageup", hotkey.Key);
+        // §6.3：清单内的名称规范为精确拼写（" pageup " → "PageUp"）。
+        Assert.Equal("PageUp", hotkey.Key);
     }
 
     [Fact]
@@ -173,9 +213,10 @@ public sealed class SettingsCodecTests
     [Fact]
     public void Deserialize_UnknownProperty_IsIgnored()
     {
-        const string json = """{ "futureField": { "a": 1 }, "directory": "/tmp" }""";
+        string directory = QualifiedDirectory.For("tmp");
+        string json = $$"""{ "futureField": { "a": 1 }, "directory": "{{directory}}" }""";
 
-        Assert.Equal("/tmp", SettingsCodec.Deserialize(json).Directory);
+        Assert.Equal(directory, SettingsCodec.Deserialize(json).Directory);
     }
 
     [Theory]
@@ -192,11 +233,12 @@ public sealed class SettingsCodecTests
     [Fact]
     public void Deserialize_OtherSchemaVersion_StillReadsRecognizedFields()
     {
-        const string json = """{ "schemaVersion": 99, "directory": "/videos", "customExtensions": ".mkv" }""";
+        string directory = QualifiedDirectory.For("videos");
+        string json = $$"""{ "schemaVersion": 99, "directory": "{{directory}}", "customExtensions": ".mkv" }""";
 
         AppSettings settings = SettingsCodec.Deserialize(json);
 
-        Assert.Equal("/videos", settings.Directory);
+        Assert.Equal(directory, settings.Directory);
         Assert.Equal(".mkv", settings.CustomExtensions);
     }
 
@@ -209,6 +251,62 @@ public sealed class SettingsCodecTests
         HotkeySettings hotkey = SettingsCodec.Deserialize(json).Hotkey;
 
         Assert.Equal(HotkeyModifiers.Control | HotkeyModifiers.Shift, hotkey.Modifiers);
+    }
+
+    // §6.1 DR-2 澄清：空数组（以及只含未知项的数组，见另一测试）都回退默认修饰键。
+    [Fact]
+    public void Deserialize_EmptyModifierList_UsesDefaultModifiers()
+    {
+        const string json = """{ "hotkey": { "modifiers": [] } }""";
+
+        HotkeySettings hotkey = SettingsCodec.Deserialize(json).Hotkey;
+
+        Assert.Equal(HotkeySettings.DefaultModifiers, hotkey.Modifiers);
+    }
+
+    // §6.1 DR-2 澄清 + §6.3：清单内的键名规范为精确拼写；非空且不在清单内的键仅该字段回退默认按键；
+    // 空串（含全空白）仍表示未设置，不回退。
+    [Theory]
+    [InlineData("pageup", "PageUp")]
+    [InlineData("PAGEDOWN", "PageDown")]
+    [InlineData("f12", "F12")]
+    [InlineData("d3", "D3")]
+    [InlineData("Bogus", "R")]
+    [InlineData("page up", "R")]
+    [InlineData("ctrl", "R")]
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    public void Deserialize_HotkeyKey_CanonicalizesOrFallsBack(string key, string expected)
+    {
+        string json = $$"""{ "hotkey": { "key": "{{key}}" } }""";
+
+        Assert.Equal(expected, SettingsCodec.Deserialize(json).Hotkey.Key);
+    }
+
+    // §6.3：写出的按键名一律是清单中的规范拼写，读回后保持稳定。
+    [Fact]
+    public void Serialize_WritesCanonicalKeySpelling()
+    {
+        var settings = new AppSettings { Hotkey = new HotkeySettings { Key = " pageup " } };
+
+        string json = SettingsCodec.Serialize(settings);
+
+        Assert.Contains("\"key\": \"PageUp\"", json);
+        Assert.Equal("PageUp", SettingsCodec.Deserialize(json).Hotkey.Key);
+    }
+
+    // §6.3：序列化只写出清单拼写；清单外的内存值回退默认按键，空串仍表示未设置。
+    [Theory]
+    [InlineData("Bogus", "R")]
+    [InlineData(" pageup ", "PageUp")]
+    [InlineData("", "")]
+    public void Serialize_HotkeyKey_IsCanonicalOrDefault(string key, string expected)
+    {
+        var settings = new AppSettings { Hotkey = new HotkeySettings { Key = key } };
+
+        string json = SettingsCodec.Serialize(settings);
+
+        Assert.Contains($"\"key\": \"{expected}\"", json);
     }
 
     // JsonDocument.Parse 抛出的是 JsonException 的派生类（如 JsonReaderException），这里只要求是它的子类。
@@ -226,9 +324,14 @@ public sealed class SettingsCodecTests
     [InlineData(" r ", "R")]
     [InlineData("d1", "D1")]
     [InlineData("pageUp", "PageUp")]
+    [InlineData("PAGEUP", "PageUp")]
+    [InlineData("f24", "F24")]
     [InlineData("", "")]
     [InlineData("   ", "")]
     [InlineData(null, "")]
+    // 清单外的值保持旧的宽松行为：仅去空白并把首字母大写。
+    [InlineData("bogus", "Bogus")]
+    [InlineData("F1x", "F1x")]
     public void NormalizeKey_TrimsAndCapitalizesFirstLetter(string? input, string expected)
     {
         Assert.Equal(expected, SettingsCodec.NormalizeKey(input));

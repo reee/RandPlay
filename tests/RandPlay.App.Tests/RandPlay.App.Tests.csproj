@@ -22,5 +22,6 @@
     <Compile Include="..\Shared\TestDirectory.cs" Link="Shared\TestDirectory.cs" />
     <Compile Include="..\Shared\OnDispose.cs" Link="Shared\OnDispose.cs" />
     <Compile Include="..\Shared\DirectoryPermissions.cs" Link="Shared\DirectoryPermissions.cs" />
+    <Compile Include="..\Shared\QualifiedDirectory.cs" Link="Shared\QualifiedDirectory.cs" />
   </ItemGroup>
 </Project>

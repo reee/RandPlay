@@ -49,6 +49,37 @@ jobs:
           --output Detailed --timeout 300s
           --diagnostic --diagnostic-output-directory TestResults
 
+      # 打包脚本一致性（AUD-21）：build.sh 直接查语法；PKGBUILD 是模板，
+      # 把 @PKGVER@ 与三个 @SHA256_...@ 占位符渲染成实际值后再查语法。
+      - name: Validate packaging scripts
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          bash -n packaging/arch/build.sh
+          rendered="$(mktemp)"
+          sed -e 's/@PKGVER@/0.0.0/g' \
+              -e 's/@SHA256_[A-Z]*@/0000000000000000000000000000000000000000000000000000000000000000/g' \
+              packaging/arch/PKGBUILD.in > "$rendered"
+          bash -n "$rendered"
+          rm -f "$rendered"
+
+      # Windows 打包冒烟（AUD-21）：真实跑 pack.ps1，解包核对必需文件齐全。
+      # shell: powershell —— 打包脚本以 Windows PowerShell 5.1 为准（规格 §11）。
+      - name: Package smoke test
+        if: matrix.os == 'windows-latest'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./packaging/windows/pack.ps1
+          $zip = Get-Item -Path 'dist\RandPlay-*-win-x64.zip' -ErrorAction Ignore | Select-Object -First 1
+          if (-not $zip) { throw "未找到打包产物 dist\RandPlay-*-win-x64.zip。" }
+          $expandDir = Join-Path $env:RUNNER_TEMP 'pack-smoke'
+          if (Test-Path -LiteralPath $expandDir) { Remove-Item -LiteralPath $expandDir -Recurse -Force }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $expandDir
+          foreach ($name in 'RandPlay.exe', 'LICENSE', 'README.md', 'THIRD-PARTY-NOTICES.md') {
+            if (-not (Test-Path -LiteralPath (Join-Path $expandDir $name))) { throw "压缩包缺少 $name。" }
+          }
+          Write-Host "打包冒烟通过：$($zip.Name)"
+
       - name: Upload test diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

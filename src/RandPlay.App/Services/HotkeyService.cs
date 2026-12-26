@@ -53,6 +53,13 @@ public sealed class HotkeyService : IDisposable
 
     public HotkeyStatus Status { get; private set; } = HotkeyStatus.Disabled;
 
+    /// <summary>
+    /// 最后一次成功应用到处理器上的快捷键（<see cref="TryApply"/> 返回 Applied 的那个值）；
+    /// 从未成功应用过时为 <c>null</c>。调用方据此判断"当前实际生效的注册"，而不是凭内存设置猜测：
+    /// 保存失败的回滚重试也要以它为准（FR-8.9）。
+    /// </summary>
+    public HotkeySettings? Applied => _applied;
+
     /// <summary>状态变化后触发；状态栏的快捷键区与测试订阅它。</summary>
     public event EventHandler? StatusChanged;
 
@@ -76,7 +83,7 @@ public sealed class HotkeyService : IDisposable
 
         return _handler.TryRegister(hotkey) switch
         {
-            HotkeyRegisterResult.Success => Applied(hotkey),
+            HotkeyRegisterResult.Success => Registered(hotkey),
             HotkeyRegisterResult.Conflict => Rejected(HotkeyApplyOutcome.Conflict),
             _ => Rejected(HotkeyApplyOutcome.Failed),
         };
@@ -90,7 +97,7 @@ public sealed class HotkeyService : IDisposable
         _handler.Dispose();
     }
 
-    private HotkeyApplyOutcome Applied(HotkeySettings hotkey)
+    private HotkeyApplyOutcome Registered(HotkeySettings hotkey)
     {
         _applied = hotkey;
         SetStatus(HotkeyStatus.Active);

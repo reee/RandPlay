@@ -72,9 +72,10 @@ public partial class MainWindow : Window
 
     // 最近打开列表（功能规格 FR-5.5、FR-5.6、UI-12）
 
-    // 回到窗口时重新检查文件是否还在，失效的条目及时置灰。
+    // 回到窗口时重新检查文件是否还在，失效的条目及时置灰。存在性检查在后台线程做，
+    // 不在界面线程上逐条探测磁盘（异步失败进跟踪日志）。
     private void OnWindowActivated(object? sender, EventArgs e)
-        => ViewModel.RefreshRecentFiles();
+        => ViewModel.RefreshRecentFilesAsync().Observe();
 
     // 右键单击时先选中被点击的项，再显示菜单。
     private void OnRecentFilesPointerPressed(object? sender, PointerPressedEventArgs e)
